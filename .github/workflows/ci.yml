@@ -10,7 +10,7 @@ jobs:
         env:
           POSTGRES_USER: app
           POSTGRES_PASSWORD: test
-          POSTGRES_DB: forkpoint
+          POSTGRES_DB: novus
         ports: ["5432:5432"]
         options: >-
           --health-cmd pg_isready

@@ -15,7 +15,7 @@ from app.models.core import User, UserSettings
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 ph = PasswordHasher()
-COOKIE_NAME = "forkpoint_token"
+COOKIE_NAME = "novus_token"
 
 
 class RegisterIn(BaseModel):

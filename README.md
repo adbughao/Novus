@@ -1,4 +1,4 @@
-# Forkpoint (Novus)
+# Novus
 
 > Where ideas branch.
 

@@ -40,7 +40,7 @@ export function App() {
         }}
       >
         <div>
-          <h1 style={{ margin: 0, color: "var(--cyan)", fontSize: "1.4rem" }}>FORKPOINT</h1>
+          <h1 style={{ margin: 0, color: "var(--cyan)", fontSize: "1.4rem" }}>NOVUS</h1>
           <p style={{ margin: "0.2rem 0 0", color: "var(--muted)", fontSize: "0.85rem" }}>
             $ search issues_ — Where ideas branch
           </p>
@@ -73,7 +73,7 @@ export function App() {
         {tab === "home" && (
           <section style={{ background: "var(--panel)", border: "1px solid var(--border)", padding: "1.25rem", borderRadius: "6px" }}>
             <p style={{ marginTop: 0 }}>
-              <span style={{ color: "var(--green)" }}>[ OPEN ]</span> Welcome to Forkpoint.
+              <span style={{ color: "var(--green)" }}>[ OPEN ]</span> Welcome to Novus.
             </p>
             <p style={{ color: "var(--muted)", marginBottom: 0 }}>
               Browse real Issues, compare Stable vs Experimental solutions, and generate feasibility-checked Proposals.

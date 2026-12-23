@@ -1,7 +1,7 @@
 [project]
-name = "forkpoint-backend"
+name = "novus-backend"
 version = "0.1.0"
-description = "Forkpoint (Novus) Student Idea Platform backend"
+description = "Novus Student Idea Platform backend"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115.0",

@@ -49,7 +49,7 @@ def build_template_proposal(issue_title: str, constraints: ProposalConstraints) 
         team_size=constraints.team_size,
     )
     return ProposalResult(
-        title=f"Forkpoint MVP: {issue_title[:60]}",
+        title=f"Novus MVP: {issue_title[:60]}",
         summary=(
             f"A {constraints.domain} project addressing '{issue_title}' "
             f"scoped for {constraints.team_size} student(s) over {constraints.weeks} weeks."

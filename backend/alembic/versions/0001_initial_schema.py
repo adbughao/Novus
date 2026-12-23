@@ -1,4 +1,4 @@
-"""Initial schema for Forkpoint."""
+"""Initial schema for Novus."""
 
 from alembic import op
 

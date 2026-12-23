@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: ${DB_PASSWORD:-change_me}
-      POSTGRES_DB: forkpoint
+      POSTGRES_DB: novus
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
