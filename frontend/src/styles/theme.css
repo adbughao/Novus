@@ -1,0 +1,42 @@
+:root {
+  --bg: #0b0f14;
+  --panel: #121923;
+  --border: #1e2a38;
+  --text: #e6edf3;
+  --muted: #9fb0c0;
+  --cyan: #00e5ff;
+  --magenta: #ff2e93;
+  --green: #39ff88;
+  --warning: #ffc400;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  line-height: 1.5;
+}
+
+.scanlines {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.04) 0px,
+    rgba(255, 255, 255, 0.04) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scanlines {
+    display: none;
+  }
+}

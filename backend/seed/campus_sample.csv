@@ -1,0 +1,6 @@
+title,authors,department,year,abstract,keywords,link,access_level
+Low-Cost Rice Leaf Disease Detector,Dela Cruz J.,CpE,2024,Compares CNN models on rice leaf images.,cnn;agriculture,https://example.edu/t/1,public
+Campus Shuttle ETA Tracker,Santos M.; Reyes K.,CS,2024,Uses GPS telemetry and lightweight forecasting for campus shuttles.,iot;transit,https://example.edu/t/2,campus_only
+Solar-Powered Flood Sensor Node,Bautista R.,ECE,2023,LoRaWAN water-level sensor for barangay drainage monitoring.,lora;flood;hardware,https://example.edu/t/3,public
+Offline-First Barangay Health Queue,Mendoza L.,IT,2025,Progressive web app for clinic queues with intermittent connectivity.,pwa;healthcare,https://example.edu/t/4,campus_only
+Automated Thesis Plagiarism Checker,Villanueva A.,CS,2023,Embedding-based similarity check for internal capstone archives.,nlp;embeddings,https://example.edu/t/5,restricted
