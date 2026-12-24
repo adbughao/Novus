@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import ai, auth, proposals
+from app.api import ai, auth, issues, papers, proposals, releases
 from app.config import settings
 
 app = FastAPI(
@@ -21,6 +21,9 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(ai.router)
+app.include_router(issues.router)
+app.include_router(releases.router)
+app.include_router(papers.router)
 app.include_router(proposals.router)
 
 
