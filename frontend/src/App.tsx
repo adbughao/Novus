@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { apiRequest } from "./api/client";
+import { Account } from "./components/Account";
 import { Explore } from "./components/Explore";
 import { ProposalForm } from "./components/ProposalForm";
 import { useReduceMotion } from "./hooks/useReduceMotion";
@@ -97,6 +98,7 @@ export function App() {
           aiModel={aiProvider === "openai_compatible" ? aiModel : undefined}
           aiKey={aiProvider === "openai_compatible" ? aiKey : undefined} />}
 
+        {tab === "account" && <Account />}
 
         {tab === "settings" && (
           <section style={{ background: "var(--panel)", border: "1px solid var(--border)", padding: "1.25rem", borderRadius: "6px" }}>
