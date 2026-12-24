@@ -6,6 +6,9 @@ defaults:
   retries: 3
 
 sources:
+  - {id: devto, adapter: forem, kind: release, domain: software, poll_minutes: 60, enabled: true}
+  - {id: crossref_sw, adapter: crossref, kind: paper, domain: software, query: "software engineering", poll_minutes: 1440, enabled: true}
+  - {id: lemmy_tech, adapter: lemmy, kind: issue, domain: software, base_url: "https://lemmy.world", community: technology, poll_minutes: 30, enabled: false}
   - {id: app_store_reviews, adapter: app_store_reviews, kind: issue, domain: software, poll_minutes: 1440, enabled: false, path: /config/app_store_reviews.csv}
   - {id: google_play_reviews, adapter: google_play_reviews, kind: issue, domain: software, poll_minutes: 1440, enabled: false, path: /config/google_play_reviews.csv}
   - {id: campus_repository, adapter: campus_repository, kind: paper, domain: both, poll_minutes: 1440, enabled: true}
