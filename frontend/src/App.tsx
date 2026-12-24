@@ -2,7 +2,7 @@ import { useState } from "react";
 import { apiRequest } from "./api/client";
 import { useReduceMotion } from "./hooks/useReduceMotion";
 
-type Tab = "home" | "issues" | "proposal" | "settings";
+type Tab = "home" | "issues" | "releases" | "papers" | "proposal" | "moderation" | "channels" | "labs" | "account" | "settings";
 
 export function App() {
   const [tab, setTab] = useState<Tab>("home");
@@ -46,8 +46,8 @@ export function App() {
           </p>
         </div>
 
-        <nav style={{ display: "flex", gap: "0.5rem" }}>
-          {(["home", "issues", "proposal", "settings"] as Tab[]).map((t) => (
+        <nav style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+          {(["home", "issues", "releases", "papers", "proposal", "channels", "labs", "moderation", "account", "settings"] as Tab[]).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
