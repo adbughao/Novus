@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 import hashlib
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, HttpUrl
 from sqlalchemy import or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,17 +10,19 @@ from app.db import get_db
 from app.api.auth import current_user
 from app.models.core import Issue, User
 from app.moderation.filters import contains_profanity
+from app.moderation.rate_limit import enforce_limit
 
 router = APIRouter(prefix="/issues", tags=["issues"])
 
 
 class IssueCreateIn(BaseModel):
     title: str = Field(min_length=4, max_length=200)
-    pain_point: str | None = None
-    body: str | None = None
-    domain: str = "software"
+    pain_point: str | None = Field(default=None, max_length=500)
+    body: str | None = Field(default=None, max_length=4000)
+    domain: str = Field(default="software", pattern="^(software|hardware|both)$")
     tags: list[str] = Field(default_factory=list)
     is_anonymous: bool = False
+    source_url: HttpUrl | None = None
 
 
 class IssueOut(BaseModel):
@@ -111,6 +113,7 @@ async def create_issue(
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_db),
 ) -> IssueOut:
+    await enforce_limit("issue_create", str(user.id), 10, 3600)
     combined = f"{body.title} {body.pain_point or ''} {body.body or ''}"
     if contains_profanity(combined):
         raise HTTPException(status_code=400, detail="Content blocked by moderation filter")
@@ -136,9 +139,14 @@ async def create_issue(
         content_hash=content_hash,
     )
     db.add(issue)
+    await db.flush()
+    if body.source_url:
+        await db.execute(text("""
+            INSERT INTO issue_sources (issue_id, url) VALUES (:id, :url)
+        """), {"id": issue.id, "url": str(body.source_url)})
     await db.commit()
     await db.refresh(issue)
-    return _to_out(issue)
+    return _to_out(issue, [str(body.source_url)] if body.source_url else [])
 
 
 @router.post("/{issue_id}/me-too", response_model=IssueOut)
