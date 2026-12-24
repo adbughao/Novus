@@ -1,7 +1,19 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import admin, ai, auth, issues, papers, presence, proposals, releases, reports
+from app.api import (
+    admin,
+    ai,
+    auth,
+    channels,
+    issues,
+    labs,
+    papers,
+    presence,
+    proposals,
+    releases,
+    reports,
+)
 from app.config import settings
 
 app = FastAPI(
@@ -28,6 +40,8 @@ app.include_router(proposals.router)
 app.include_router(presence.router)
 app.include_router(reports.router)
 app.include_router(admin.router)
+app.include_router(labs.router)
+app.include_router(channels.router)
 
 
 @app.get("/health")
