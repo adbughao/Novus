@@ -1,0 +1,100 @@
+"""Run against a disposable migrated database and a test Valkey instance."""
+import asyncio
+import uuid
+import httpx
+import uvicorn
+from websockets.asyncio.client import connect
+from app.api.auth import verification_token
+from app.db import engine
+from app.main import app
+async def main() -> None:
+    suffix = uuid.uuid4().hex[:12]
+    transport = httpx.ASGITransport(app=app)
+    async with (
+        httpx.AsyncClient(transport=transport, base_url="http://test") as owner,
+        httpx.AsyncClient(transport=transport, base_url="http://test") as visitor,
+    ):
+        async def post(client, path, data):
+            response = await client.post(path, json=data)
+            assert response.is_success, (path, response.status_code, response.text)
+            return response.json()
+        accounts = []
+        for client, name in ((owner, "owner"), (visitor, "visitor")):
+            accounts.append(await post(client, "/auth/register", {
+                "email": f"{name}-{suffix}@example.com",
+                "username": f"{name}-{suffix}", "password": "SmokeTestPassword123!",
+            }))
+        token = verification_token(uuid.UUID(accounts[0]["id"]))
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as anonymous:
+            assert (await anonymous.get("/auth/me", cookies={"novus_token": token})).status_code == 401
+            await post(anonymous, "/auth/verify", {"token": token})
+        first = await post(visitor, f"/issues/{issue['id']}/me-too", {})
+        second = await post(visitor, f"/issues/{issue['id']}/me-too", {})
+        assert first["report_count"] == second["report_count"]
+        proposal_input = {"issue_title": issue["title"], "constraints": {"skills": ["Python"]}}
+        generated = await post(owner, "/proposals/generate", proposal_input)
+        await post(owner, "/proposals", {**proposal_input, "result": generated})
+        assert (await owner.get("/proposals")).json()
+        squad = await post(owner, "/squads", {"name": f"Team {suffix}"})
+        await post(owner, f"/squads/{squad['id']}/invites", {"username": f"visitor-{suffix}"})
+        pending = (await visitor.get("/squads")).json()["invites"]
+        await post(visitor, f"/squads/invites/{pending[0]['id']}/respond", {"accept": True})
+        assert (await visitor.get("/squads")).json()["squads"]
+        response = await owner.patch("/labs/me", json={"access": "invite_only"})
+        lab_path = f"/labs/owner-{suffix}"
+        await post(owner, "/labs/me/invites", {"username": f"visitor-{suffix}"})
+        response = await owner.patch("/labs/me", json={"access": "followers_squad"})
+        channel = await post(owner, "/channels", {"name": f"Private {suffix}", "is_private": True})
+        path = f"/channels/{channel['id']}"
+        assert (await visitor.get(path + "/messages")).status_code == 403
+        await post(owner, path + "/members", {"username": f"visitor-{suffix}"})
+        await post(visitor, path + "/messages", {"body": "Hello from smoke test"})
+        assert (await visitor.get(path + "/messages")).json()
+        settings = await owner.patch(path + "/settings", json={
+            "chat_enabled": True, "hall_enabled": True, "slow_mode_seconds": 60,
+        assert settings.is_success, settings.text
+        assert (await visitor.post(path + "/messages", json={"body": "Too soon"})).status_code == 429
+        await post(owner, "/blocks", {"username": f"visitor-{suffix}"})
+        assert not (await owner.get(path + "/messages")).json()
+        assert (await owner.delete(f"/blocks/visitor-{suffix}")).is_success
+        await post(owner, "/reports", {
+            "target_type": "user", "target_id": accounts[1]["id"], "reason": "Test report",
+        public = await post(owner, "/channels", {"name": f"Public {suffix}"})
+        public_path = f"/channels/{public['id']}"
+        discussion = await post(owner, public_path + "/posts", {"body": "A problem to investigate"})
+        await post(owner, public_path + f"/posts/{discussion['id']}/issue", {
+            "title": f"Public discussion problem {suffix}", "body": "Reviewed public text", "consent": True,
+        server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=8765, log_level="error"))
+        task = asyncio.create_task(server.serve())
+        try:
+            for _ in range(100):
+                if server.started:
+                    break
+                await asyncio.sleep(0.05)
+            cookie = f"novus_token={owner.cookies.get('novus_token')}"
+            async with connect(f"ws://127.0.0.1:8765/live/labs/owner-{suffix}",
+                               origin="http://127.0.0.1:8765",
+                               additional_headers={"Cookie": cookie}) as socket:
+                import json
+                await socket.send(json.dumps({"x": 25, "y": 40, "invisible": False}))
+                data = json.loads(await socket.recv())
+                assert any(p["x"] == 25 for p in data["people"])
+                await socket.send(json.dumps({"x": 25, "y": 40, "invisible": True}))
+                assert not json.loads(await socket.recv())["people"]
+        finally:
+            server.should_exit = True
+            await task
+        presence = await post(visitor, path + "/presence", {"invisible": True})
+        assert presence["ok"]
+        assert not (await owner.get(path + "/presence")).json()
+        exported = await visitor.get("/privacy/export")
+        assert exported.is_success, exported.text
+        assert exported.json()["account"]["username"] == f"visitor-{suffix}"
+        assert (await visitor.patch("/privacy/profile", json={"username": f"changed-{suffix}"})).is_success
+        deleted = await visitor.request("DELETE", "/privacy/account", json={"password": "SmokeTestPassword123!"})
+        assert deleted.is_success, deleted.text
+        assert (await visitor.get("/auth/me")).status_code == 401
+    await engine.dispose()
+    print("Integration smoke test passed")
+if __name__ == "__main__":
+    asyncio.run(main())

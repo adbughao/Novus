@@ -5,6 +5,14 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     services:
+      valkey:
+        image: valkey/valkey:8-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
       postgres:
         image: pgvector/pgvector:pg16
         env:
@@ -24,6 +32,14 @@ jobs:
           python-version: "3.12"
       - run: pip install -e "backend[dev]"
       - run: ruff check backend && pytest backend/tests
+      - name: Integration smoke test
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql+asyncpg://app:test@localhost:5432/novus
+          VALKEY_URL: redis://localhost:6379/0
+          JWT_SECRET: ci-only-test-secret-at-least-32-characters
+          REQUIRE_SCHOOL_EMAIL: "false"
+        run: alembic upgrade head && python tests/integration_smoke.py
 
   frontend:
     runs-on: ubuntu-latest
