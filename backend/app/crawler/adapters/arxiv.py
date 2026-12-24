@@ -11,10 +11,14 @@ class ArxivAdapter(SourceAdapter):
     kind = "paper"
     rate_limit_per_min = 20
 
+    def __init__(self, categories: list[str] | None = None):
+        self.categories = categories or ["cs.SE", "cs.AI", "cs.CY"]
+
     async def fetch(self, since: datetime | None = None) -> list[RawItem]:
+        query = "+OR+".join(f"cat:{category}" for category in self.categories)
         url = (
             "https://export.arxiv.org/api/query"
-            "?search_query=cat:cs.SE+OR+cat:cs.AI+OR+cat:cs.CY"
+            f"?search_query={query}"
             "&start=0&max_results=15&sortBy=submittedDate&sortOrder=descending"
         )
         async with httpx.AsyncClient(timeout=20.0) as client:

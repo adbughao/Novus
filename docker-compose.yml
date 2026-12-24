@@ -30,6 +30,8 @@ services:
 
   worker:
     build: ./backend
+    volumes:
+      - ./config:/config:ro
     env_file: .env
     environment:
       DATABASE_URL: postgresql+asyncpg://app:${DB_PASSWORD:-change_me}@db:5432/novus

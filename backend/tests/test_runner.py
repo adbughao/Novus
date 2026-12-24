@@ -1,4 +1,11 @@
-from app.crawler.runner import SourceState, should_disable_source, strip_pii
+from pathlib import Path
+
+from app.crawler.runner import (
+    SourceState,
+    load_adapters_from_yaml,
+    should_disable_source,
+    strip_pii,
+)
 
 
 def test_strip_pii_removes_email_and_phone() -> None:
@@ -24,3 +31,11 @@ def test_source_auto_disables_after_five_failures() -> None:
     state.record_success()
     assert state.is_disabled() is False
     assert state.failures == 0
+
+
+def test_configured_sources_have_unique_scheduler_ids() -> None:
+    config = Path(__file__).resolve().parents[2] / "config" / "sources.yaml"
+    adapters = load_adapters_from_yaml(config)
+    names = [adapter.name for adapter, _ in adapters]
+    assert names
+    assert len(names) == len(set(names))

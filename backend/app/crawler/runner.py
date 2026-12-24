@@ -16,6 +16,7 @@ from app.crawler.adapters.openalex import OpenAlexAdapter
 from app.crawler.adapters.rss import RSSAdapter
 from app.crawler.adapters.stackexchange import StackExchangeAdapter
 from app.crawler.base import RawItem, SourceAdapter
+from app.crawler.text import plain_summary
 
 logger = logging.getLogger(__name__)
 
@@ -122,12 +123,13 @@ def load_adapters_from_yaml(config_path: str | Path) -> list[tuple[SourceAdapter
     for src in data.get("sources", []):
         if not src.get("enabled", True):
             continue
+        previous_count = len(result)
         adapter_type = src.get("adapter")
         poll = int(src.get("poll_minutes", 60))
         if adapter_type == "hackernews":
             result.append((HackerNewsAdapter(), poll))
         elif adapter_type == "arxiv":
-            result.append((ArxivAdapter(), poll))
+            result.append((ArxivAdapter(src.get("categories")), poll))
         elif adapter_type == "openalex":
             result.append((OpenAlexAdapter(user_agent=ua), poll))
         elif adapter_type == "rss" and src.get("url"):
@@ -150,6 +152,10 @@ def load_adapters_from_yaml(config_path: str | Path) -> list[tuple[SourceAdapter
                     poll,
                 )
             )
+        if len(result) > previous_count:
+            adapter = result[-1][0]
+            adapter.name = src.get("id", adapter.name)
+            adapter.domain = src.get("domain", "software")
     return result
 
 
@@ -159,14 +165,73 @@ async def sync_once() -> dict[str, int]:
     counts: dict[str, int] = {}
     for adapter, _poll in adapters:
         items = await run_adapter_with_retry(adapter)
+        await store_items(items, getattr(adapter, "domain", "software"))
         counts[adapter.name] = len(items)
         logger.info("Synced %d items from %s", len(items), adapter.name)
     return counts
 
 
+async def store_items(items: list[RawItem], domain: str = "software") -> None:
+    """Persist fetched items idempotently. Source URLs are retained on issues."""
+    from sqlalchemy import select, text
+    from sqlalchemy.dialects.postgresql import insert
+    from app.db import AsyncSessionLocal
+    from app.models.core import Issue, Paper, Release
+
+    async with AsyncSessionLocal() as db:
+        for item in items:
+            digest = compute_content_hash(item.title, item.url)
+            common = dict(title=item.title, content_hash=digest, tags=item.tags)
+            if item.kind == "issue":
+                stmt = insert(Issue).values(**common, body=item.body, domain=domain,
+                    first_seen=item.published_at, last_seen=item.published_at)
+                await db.execute(stmt.on_conflict_do_nothing(index_elements=["content_hash"]))
+                issue_id = await db.scalar(select(Issue.id).where(Issue.content_hash == digest))
+                await db.execute(text("""
+                    INSERT INTO issue_sources (issue_id, url, external_id)
+                    SELECT :id, :url, :external_id WHERE NOT EXISTS
+                    (SELECT 1 FROM issue_sources WHERE issue_id = :id AND url = :url)
+                """), {"id": issue_id, "url": item.url, "external_id": item.external_id})
+            elif item.kind == "release":
+                stmt = insert(Release).values(**common, url=item.url, domain=domain,
+                    changelog_summary=plain_summary(item.body), published_at=item.published_at)
+                await db.execute(stmt.on_conflict_do_nothing(index_elements=["content_hash"]))
+            elif item.kind == "paper":
+                stmt = insert(Paper).values(title=item.title, content_hash=digest,
+                    url=item.url, origin="outside", authors=item.authors, keywords=item.tags,
+                    abstract=item.body,
+                    year=item.published_at.year if item.published_at else item.extra.get("year"),
+                    open_access=item.extra.get("open_access"))
+                await db.execute(stmt.on_conflict_do_nothing(index_elements=["content_hash"]))
+        await db.commit()
+
+
+async def sync_adapter(adapter: SourceAdapter, state: SourceState) -> None:
+    items = await run_adapter_with_retry(adapter, state=state)
+    await store_items(items, getattr(adapter, "domain", "software"))
+
+
+async def wait_for_migrations() -> None:
+    from sqlalchemy import text
+    from sqlalchemy.exc import SQLAlchemyError
+    from app.db import AsyncSessionLocal
+
+    while True:
+        try:
+            async with AsyncSessionLocal() as db:
+                revision = await db.scalar(text("SELECT version_num FROM alembic_version LIMIT 1"))
+                if revision:
+                    return
+        except SQLAlchemyError:
+            logger.info("Waiting for database migrations")
+        await asyncio.sleep(5)
+
+
 async def run_scheduler() -> None:
     """Run enabled sources on their configured poll_minutes with small random jitter."""
     from apscheduler.schedulers.asyncio import AsyncIOScheduler
+
+    await wait_for_migrations()
 
     config_path = Path(__file__).resolve().parents[3] / "config" / "sources.yaml"
     adapters = load_adapters_from_yaml(config_path)
@@ -178,11 +243,12 @@ async def run_scheduler() -> None:
         states[adapter.name] = state
         jitter = random.randint(0, 60)
         scheduler.add_job(
-            run_adapter_with_retry,
+            sync_adapter,
             "interval",
             minutes=poll_minutes,
             jitter=jitter,
-            args=[adapter, 3, state],
+            args=[adapter, state],
+            next_run_time=datetime.now(UTC),
             id=adapter.name,
         )
 
@@ -197,4 +263,4 @@ async def run_scheduler() -> None:
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    asyncio.run(sync_once())
+    asyncio.run(run_scheduler())
