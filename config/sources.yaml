@@ -17,6 +17,7 @@ sources:
   - {id: ee_se, adapter: stackexchange, site: electronics, kind: issue, domain: hardware, poll_minutes: 30, enabled: true}
   - {id: gh_help, adapter: github, mode: issues, labels: ["help wanted", "good first issue"], kind: issue, domain: software, poll_minutes: 60, enabled: true}
   - {id: gh_esp32, adapter: github, mode: issues, repos: ["espressif/arduino-esp32"], kind: issue, domain: hardware, poll_minutes: 60, enabled: true}
+  - {id: gh_releases, adapter: github, mode: releases, repos: ["fastapi/fastapi", "vitejs/vite"], kind: release, domain: software, poll_minutes: 60, enabled: true}
   - {id: ard_forum, adapter: discourse, base_url: "https://forum.arduino.cc", kind: issue, domain: hardware, poll_minutes: 30, enabled: true}
   - {id: hackaday, adapter: rss, url: "https://hackaday.com/blog/feed/", kind: release, domain: hardware, poll_minutes: 180, enabled: true}
   - {id: lobsters, adapter: rss, url: "https://lobste.rs/rss", kind: release, domain: software, poll_minutes: 60, enabled: true}

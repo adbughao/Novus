@@ -20,12 +20,15 @@ class GitHubIssuesAdapter(SourceAdapter):
         token: str | None = None,
         user_agent: str = "Novus/0.1",
         source_name: str = "github",
+        mode: str = "issues",
     ) -> None:
         self.labels = labels or []
         self.repos = repos or []
         self.token = token
         self.user_agent = user_agent
         self.name = source_name
+        self.mode = mode
+        self.kind = "release" if mode == "releases" else "issue"
 
     async def fetch(self, since: datetime | None = None) -> list[RawItem]:
         _ = since
@@ -38,6 +41,25 @@ class GitHubIssuesAdapter(SourceAdapter):
 
         items: list[RawItem] = []
         async with httpx.AsyncClient(timeout=20.0, headers=headers) as client:
+            if self.mode == "releases":
+                for repo in self.repos[:3]:
+                    resp = await client.get(
+                        f"https://api.github.com/repos/{repo}/releases", params={"per_page": 10}
+                    )
+                    resp.raise_for_status()
+                    for release in resp.json():
+                        if release.get("draft") or not release.get("html_url"):
+                            continue
+                        date = release.get("published_at")
+                        items.append(RawItem(
+                            external_id=str(release["id"]), kind="release",
+                            title=f"{repo} {release.get('name') or release.get('tag_name', '')}",
+                            body=(release.get("body") or "")[:1000] or None,
+                            url=release["html_url"],
+                            published_at=datetime.fromisoformat(date.replace("Z", "+00:00")) if date else None,
+                            tags=["github", repo],
+                        ))
+                return items
             if self.repos:
                 for repo in self.repos[:3]:
                     resp = await client.get(
