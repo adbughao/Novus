@@ -2,7 +2,12 @@
 
 ## Current integration work
 
+- Added channel discussion feeds, chat, presence, initial Lab screens, and moderation controls.
 - Added on-demand keyword-based solution comparisons with source links.
+- Added optional user-key OpenAI proposal generation with a template fallback.
+- Added a capped, pausable daily digest job and PWA service worker configuration with install icons.
+- Remaining work includes richer Lab portfolios and avatars, channel membership and moderation tools, embedding-based matching, additional AI providers, and end-to-end security and deployment testing.
+
 - Connected the Issues, Releases, and Papers screens to the API, including search and source links for crawled Issues.
 - Added account forms and template proposal generation, saving, and listing.
 - Connected scheduled crawler results to PostgreSQL and mounted the source configuration in the worker.
