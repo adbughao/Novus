@@ -6,6 +6,8 @@ defaults:
   retries: 3
 
 sources:
+  - {id: app_store_reviews, adapter: app_store_reviews, kind: issue, domain: software, poll_minutes: 1440, enabled: false, path: /config/app_store_reviews.csv}
+  - {id: google_play_reviews, adapter: google_play_reviews, kind: issue, domain: software, poll_minutes: 1440, enabled: false, path: /config/google_play_reviews.csv}
   - {id: hn_ask, adapter: hackernews, kind: issue, domain: software, poll_minutes: 15, enabled: true}
   - {id: so, adapter: stackexchange, site: stackoverflow, kind: issue, domain: software, poll_minutes: 30, enabled: true}
   - {id: ee_se, adapter: stackexchange, site: electronics, kind: issue, domain: hardware, poll_minutes: 30, enabled: true}

@@ -36,6 +36,7 @@ class IssueOut(BaseModel):
     first_seen: datetime | None
     last_seen: datetime | None
     source_urls: list[str] = Field(default_factory=list)
+    origin: str = "web"
 
 
 def _to_out(issue: Issue, source_urls: list[str] | None = None) -> IssueOut:
@@ -52,6 +53,7 @@ def _to_out(issue: Issue, source_urls: list[str] | None = None) -> IssueOut:
         first_seen=issue.first_seen,
         last_seen=issue.last_seen,
         source_urls=source_urls or [],
+        origin=issue.origin or "web",
     )
 
 
@@ -119,6 +121,7 @@ async def create_issue(
         raise HTTPException(status_code=409, detail="An issue with this title already exists")
     now = datetime.now(UTC)
     issue = Issue(
+        origin="student",
         title=body.title.strip(),
         pain_point=body.pain_point,
         body=body.body,

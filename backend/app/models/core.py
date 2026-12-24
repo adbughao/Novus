@@ -74,6 +74,7 @@ class Source(Base):
 
 class Issue(Base):
     __tablename__ = "issues"
+    origin: Mapped[str] = mapped_column(Text, default="web", server_default="web")
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     institution_id: Mapped[int | None] = mapped_column(Integer)

@@ -7,6 +7,7 @@ export interface IssueItem {
   tags: string[];
   report_count: number;
   source_urls?: string[];
+  origin?: string;
 }
 
 export function IssueCard({
@@ -36,6 +37,7 @@ export function IssueCard({
       <h3 style={{ margin: "0.4rem 0", fontSize: "0.95rem", color: "var(--text)" }}>
         {issue.title}
       </h3>
+      {issue.origin === "app_review" && <p>From app reviews</p>}
       {issue.pain_point && (
         <p style={{ margin: "0.25rem 0 0.75rem", color: "var(--muted)", fontSize: "0.85rem" }}>
           {issue.pain_point}
