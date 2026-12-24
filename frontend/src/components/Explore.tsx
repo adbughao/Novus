@@ -3,6 +3,7 @@ import { apiRequest } from "../api/client";
 import { IssueCard, type IssueItem } from "./IssueCard";
 import { PaperCard, type PaperItem } from "./PaperCard";
 import { ReleaseCard, type ReleaseItem } from "./ReleaseCard";
+import { Matches } from "./Matches";
 
 export type Feed = "issues" | "releases" | "papers";
 
@@ -69,6 +70,7 @@ export function Explore({ feed, onPropose }: {
         {!loading && items.map((item) => feed === "issues" ? (
           <div key={item.id}>
             <IssueCard issue={item as IssueItem} onMeToo={meToo} />
+            <Matches issueId={item.id} />
             <button onClick={() => onPropose(item.title || "Issue")}>Generate proposal</button>
             <button onClick={() => void report(item.id)}>Report issue</button>
           </div>

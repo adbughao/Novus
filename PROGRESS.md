@@ -2,6 +2,7 @@
 
 ## Current integration work
 
+- Added on-demand keyword-based solution comparisons with source links.
 - Connected the Issues, Releases, and Papers screens to the API, including search and source links for crawled Issues.
 - Added account forms and template proposal generation, saving, and listing.
 - Connected scheduled crawler results to PostgreSQL and mounted the source configuration in the worker.
