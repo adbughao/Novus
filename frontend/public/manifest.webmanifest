@@ -1,0 +1,10 @@
+{
+  "name": "Novus",
+  "short_name": "Novus",
+  "description": "Where ideas branch. — Student Idea Platform",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B0F14",
+  "theme_color": "#00E5FF",
+  "icons": []
+}
