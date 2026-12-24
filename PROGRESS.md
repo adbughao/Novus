@@ -1,5 +1,13 @@
 # Novus Progress
 
+## Current integration work
+
+- Connected the Issues, Releases, and Papers screens to the API, including search and source links for crawled Issues.
+- Added account forms and template proposal generation, saving, and listing.
+- Connected scheduled crawler results to PostgreSQL and mounted the source configuration in the worker.
+- Added authenticated, repeat-safe Issue reactions.
+- Container integration and frontend builds still need verification on a machine with Docker and npm.
+
 Tracks steps from `BUILD_PROMPT.md`. Note: `AGENTS.md` and `PROGRESS.md` did not exist prior to this session.
 
 ## Known Problems Fixed
