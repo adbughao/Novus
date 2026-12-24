@@ -1,0 +1,74 @@
+export interface IssueItem {
+  id: number;
+  title: string;
+  pain_point?: string | null;
+  status: string;
+  domain?: string | null;
+  tags: string[];
+  report_count: number;
+}
+
+export function IssueCard({
+  issue,
+  onMeToo,
+}: {
+  issue: IssueItem;
+  onMeToo?: (id: number) => void;
+}) {
+  return (
+    <article
+      style={{
+        background: "var(--panel)",
+        border: "1px solid var(--border)",
+        borderRadius: "6px",
+        padding: "1rem",
+      }}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem" }}>
+        <span style={{ color: "var(--green)", fontSize: "0.75rem" }}>
+          [ {issue.status.toUpperCase()} ]
+        </span>
+        <span style={{ color: "var(--muted)", fontSize: "0.75rem" }}>
+          {issue.report_count} report{issue.report_count === 1 ? "" : "s"}
+        </span>
+      </div>
+      <h3 style={{ margin: "0.4rem 0", fontSize: "0.95rem", color: "var(--text)" }}>
+        {issue.title}
+      </h3>
+      {issue.pain_point && (
+        <p style={{ margin: "0.25rem 0 0.75rem", color: "var(--muted)", fontSize: "0.85rem" }}>
+          {issue.pain_point}
+        </p>
+      )}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+          {issue.domain && (
+            <span style={{ color: "var(--cyan)", fontSize: "0.75rem" }}>#{issue.domain}</span>
+          )}
+          {issue.tags.map((tag) => (
+            <span key={tag} style={{ color: "var(--muted)", fontSize: "0.75rem" }}>
+              #{tag}
+            </span>
+          ))}
+        </div>
+        {onMeToo && (
+          <button
+            onClick={() => onMeToo(issue.id)}
+            style={{
+              background: "transparent",
+              color: "var(--cyan)",
+              border: "1px solid var(--cyan)",
+              borderRadius: "4px",
+              padding: "0.25rem 0.6rem",
+              fontSize: "0.75rem",
+              cursor: "pointer",
+              fontFamily: "inherit",
+            }}
+          >
+            I have this too
+          </button>
+        )}
+      </div>
+    </article>
+  );
+}
