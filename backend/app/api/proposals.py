@@ -10,7 +10,8 @@ from app.matching.proposals import (
     ProposalResult,
     build_template_proposal,
 )
-from app.models.core import User
+from app.models.core import Proposal, User
+from app.llm.providers.openai_compatible import OpenAICompatibleProvider
 
 router = APIRouter(prefix="/proposals", tags=["proposals"])
 
@@ -18,6 +19,8 @@ router = APIRouter(prefix="/proposals", tags=["proposals"])
 class GenerateProposalIn(BaseModel):
     issue_title: str
     constraints: ProposalConstraints
+    ai_model: str | None = None
+    result: ProposalResult | None = None
 
 
 @router.post("/generate", response_model=ProposalResult)
@@ -25,10 +28,49 @@ async def generate_proposal(
     body: GenerateProposalIn,
     x_ai_key: str | None = Header(default=None, alias="X-AI-Key"),
 ) -> ProposalResult:
-    # MVP: template fallback when no AI key is provided (zero-cost BYOK).
-    # Key is never stored or logged.
-    _ = x_ai_key
+    if x_ai_key and body.ai_model:
+        try:
+            provider = OpenAICompatibleProvider("https://api.openai.com/v1", body.ai_model, x_ai_key)
+            prompt = (
+                "Create a feasible student project proposal. Return only JSON matching this schema: "
+                + str(ProposalResult.model_json_schema())
+                + "\nIssue and constraints: " + body.model_dump_json(exclude={"result"})
+            )
+            result = ProposalResult.model_validate_json(await provider.complete(prompt))
+            result.generated_by = "user_ai"
+            return result
+        except Exception:
+            # Provider errors and invalid JSON fall back without exposing the key.
+            pass
     return build_template_proposal(body.issue_title, body.constraints)
+
+
+@router.post("", status_code=201)
+async def save_proposal(
+    body: GenerateProposalIn,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, int]:
+    result = body.result or build_template_proposal(body.issue_title, body.constraints)
+    proposal = Proposal(
+        user_id=user.id,
+        title=result.title,
+        summary=result.summary,
+        domain=body.constraints.domain,
+        difficulty=result.difficulty,
+        est_weeks=body.constraints.weeks,
+        team_size=body.constraints.team_size,
+        budget_php=body.constraints.budget_php,
+        skills=body.constraints.skills,
+        plan=result.model_dump(),
+        feasibility_score=result.feasibility_score,
+        generated_by=result.generated_by,
+        visibility="private",
+    )
+    db.add(proposal)
+    await db.commit()
+    await db.refresh(proposal)
+    return {"id": proposal.id}
 
 
 @router.get("")

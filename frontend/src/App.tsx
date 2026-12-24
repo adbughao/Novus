@@ -1,14 +1,18 @@
 import { useState } from "react";
 import { apiRequest } from "./api/client";
 import { Explore } from "./components/Explore";
+import { ProposalForm } from "./components/ProposalForm";
 import { useReduceMotion } from "./hooks/useReduceMotion";
 
 type Tab = "home" | "issues" | "releases" | "papers" | "proposal" | "moderation" | "channels" | "labs" | "account" | "settings";
 
 export function App() {
+  const [proposalTitle, setProposalTitle] = useState("");
   const [tab, setTab] = useState<Tab>("home");
   const [reduceMotion, setReduceMotion] = useReduceMotion();
   const [aiProvider, setAiProvider] = useState("none");
+  const [aiModel, setAiModel] = useState("gpt-4o-mini");
+  const [aiKey, setAiKey] = useState("");
   const [aiStatus, setAiStatus] = useState<string | null>(null);
 
   async function handleTestAi() {
@@ -16,8 +20,8 @@ export function App() {
     try {
       const res = await apiRequest<{ ok: boolean }>("/ai/test", {
         method: "POST",
-        body: JSON.stringify({ provider: aiProvider }),
-      });
+        body: JSON.stringify({ provider: aiProvider, base_url: "https://api.openai.com/v1", model: aiModel }),
+      }, aiKey || undefined);
       setAiStatus(res.ok ? "Connected" : "Failed");
     } catch {
       setAiStatus("Failed (API offline)");
@@ -89,14 +93,10 @@ export function App() {
           }} />
         )}
 
-        {tab === "proposal" && (
-          <section style={{ background: "var(--panel)", border: "1px solid var(--border)", padding: "1.25rem", borderRadius: "6px" }}>
-            <h2 style={{ marginTop: 0, fontSize: "1rem", color: "var(--cyan)" }}>Proposal Generator</h2>
-            <p style={{ color: "var(--muted)", marginBottom: 0 }}>
-              Works in No-AI template mode by default, or with your own BYOK key in Settings.
-            </p>
-          </section>
-        )}
+        {tab === "proposal" && <ProposalForm initialTitle={proposalTitle}
+          aiModel={aiProvider === "openai_compatible" ? aiModel : undefined}
+          aiKey={aiProvider === "openai_compatible" ? aiKey : undefined} />}
+
 
         {tab === "settings" && (
           <section style={{ background: "var(--panel)", border: "1px solid var(--border)", padding: "1.25rem", borderRadius: "6px" }}>
@@ -111,6 +111,13 @@ export function App() {
                 Reduce motion (disables CRT scanlines)
               </label>
 
+              {aiProvider === "openai_compatible" && <>
+                <label>OpenAI model<input value={aiModel} onChange={(e) => setAiModel(e.target.value)} /></label>
+                <label>API key (this session only)<input type="password" autoComplete="off"
+                  value={aiKey} onChange={(e) => setAiKey(e.target.value)} /></label>
+                <p>AI requests may incur charges on your key.</p>
+              </>}
+
               <label>
                 AI Provider:{" "}
                 <select
@@ -119,7 +126,7 @@ export function App() {
                   style={{ background: "var(--bg)", color: "var(--text)", border: "1px solid var(--border)", padding: "0.3rem" }}
                 >
                   <option value="none">None (Template mode)</option>
-                  <option value="openai_compatible">OpenAI-compatible</option>
+                  <option value="openai_compatible">OpenAI</option>
                 </select>
               </label>
 
