@@ -2,6 +2,7 @@ import { useState } from "react";
 import { apiRequest } from "./api/client";
 import { Moderation } from "./components/Moderation";
 import { Channels } from "./components/Channels";
+import { Labs } from "./components/Labs";
 import { Account } from "./components/Account";
 import { Explore } from "./components/Explore";
 import { ProposalForm } from "./components/ProposalForm";
@@ -102,6 +103,7 @@ export function App() {
 
         {tab === "moderation" && <Moderation />}
         {tab === "channels" && <Channels />}
+        {tab === "labs" && <Labs />}
         {tab === "account" && <Account />}
 
         {tab === "settings" && (
