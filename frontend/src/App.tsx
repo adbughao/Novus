@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { apiRequest } from "./api/client";
+import { Explore } from "./components/Explore";
 import { useReduceMotion } from "./hooks/useReduceMotion";
 
 type Tab = "home" | "issues" | "releases" | "papers" | "proposal" | "moderation" | "channels" | "labs" | "account" | "settings";
@@ -81,13 +82,11 @@ export function App() {
           </section>
         )}
 
-        {tab === "issues" && (
-          <section style={{ background: "var(--panel)", border: "1px solid var(--border)", padding: "1.25rem", borderRadius: "6px" }}>
-            <h2 style={{ marginTop: 0, fontSize: "1rem", color: "var(--cyan)" }}>Issues</h2>
-            <p style={{ color: "var(--muted)", marginBottom: 0 }}>
-              Run the crawler worker to populate Issues from Hacker News, arXiv, and Campus Repository.
-            </p>
-          </section>
+        {(tab === "issues" || tab === "releases" || tab === "papers") && (
+          <Explore key={tab} feed={tab} onPropose={(title) => {
+            setProposalTitle(title);
+            setTab("proposal");
+          }} />
         )}
 
         {tab === "proposal" && (
