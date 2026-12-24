@@ -6,5 +6,8 @@
   "display": "standalone",
   "background_color": "#0B0F14",
   "theme_color": "#00E5FF",
-  "icons": []
+  "icons": [
+    { "src": "/novus-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/novus-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
 }
