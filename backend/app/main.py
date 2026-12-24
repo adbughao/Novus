@@ -5,6 +5,7 @@ from app.api import (
     admin,
     ai,
     auth,
+    blocks,
     channels,
     issues,
     labs,
@@ -37,6 +38,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(blocks.router)
 app.include_router(ai.router)
 app.include_router(issues.router)
 app.include_router(releases.router)
