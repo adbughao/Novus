@@ -230,6 +230,7 @@ async def wait_for_migrations() -> None:
 async def run_scheduler() -> None:
     """Run enabled sources on their configured poll_minutes with small random jitter."""
     from apscheduler.schedulers.asyncio import AsyncIOScheduler
+    from app.bots.scheduler import publish_digest
 
     await wait_for_migrations()
 
@@ -237,6 +238,8 @@ async def run_scheduler() -> None:
     adapters = load_adapters_from_yaml(config_path)
     states: dict[str, SourceState] = {}
     scheduler = AsyncIOScheduler()
+    scheduler.add_job(publish_digest, "interval", hours=1, id="daily_digest",
+                      next_run_time=datetime.now(UTC) + timedelta(minutes=2))
 
     for adapter, poll_minutes in adapters:
         state = SourceState()
