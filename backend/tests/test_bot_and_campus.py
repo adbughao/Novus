@@ -27,7 +27,7 @@ async def test_campus_repository_csv_adapter() -> None:
     adapter = CampusRepositoryAdapter(sample_csv)
     items = await adapter.fetch()
 
-    assert len(items) == 5
+    assert len(items) == 20
     assert items[0].kind == "paper"
     assert items[0].extra["origin"] == "campus"
     assert any(item.extra["access_level"] == "restricted" for item in items)

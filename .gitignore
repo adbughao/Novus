@@ -1,11 +1,16 @@
 .env
+.env.*
+!.env.example
 *.pem
+*.log
 __pycache__/
 *.py[cod]
 .venv/
 venv/
 .pytest_cache/
 .ruff_cache/
+.idea/
+coverage/
 node_modules/
 dist/
 *.sqlite

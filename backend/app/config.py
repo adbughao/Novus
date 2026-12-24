@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     feature_reddit: bool = False
     feature_campus_tab: bool = True
     require_school_email: bool = False
+    match_threshold: float = 0.55
 
 
 settings = Settings()

@@ -4,3 +4,18 @@ Campus Shuttle ETA Tracker,Santos M.; Reyes K.,CS,2024,Uses GPS telemetry and li
 Solar-Powered Flood Sensor Node,Bautista R.,ECE,2023,LoRaWAN water-level sensor for barangay drainage monitoring.,lora;flood;hardware,https://example.edu/t/3,public
 Offline-First Barangay Health Queue,Mendoza L.,IT,2025,Progressive web app for clinic queues with intermittent connectivity.,pwa;healthcare,https://example.edu/t/4,campus_only
 Automated Thesis Plagiarism Checker,Villanueva A.,CS,2023,Embedding-based similarity check for internal capstone archives.,nlp;embeddings,https://example.edu/t/5,restricted
+Smart Dorm Energy Meter,Garcia P.,EE,2024,ESP32 current sensor dashboard for tracking dorm electricity use.,esp32;energy,https://example.edu/t/6,public
+Canteen Food Waste Predictor,Ramos T.,IS,2024,Forecasts daily meal demand to reduce campus food waste.,ml;sustainability,https://example.edu/t/7,public
+Braille-to-Speech Reading Pen,Aquino D.,CpE,2023,Portable OCR and TTS device for visually impaired students.,accessibility;hardware,https://example.edu/t/8,public
+Jeepney Route Finder PWA,Castillo N.,IT,2025,Offline-capable commute guide built with crowdsourced stops.,pwa;transit,https://example.edu/t/9,public
+Hydroponics pH Auto-Controller,Navarro E.,ECE,2024,Closed-loop dosing pump controller using cheap analog probes.,iot;agriculture,https://example.edu/t/10,campus_only
+Exam Room Noise Monitor,Torres F.,CpE,2023,Privacy-preserving decibel logger with no audio recording.,privacy;hardware,https://example.edu/t/11,public
+Student Mental Health Check-In Bot,Flores G.,CS,2024,Anonymous weekly mood tracker with campus counselor referrals.,wellbeing;privacy,https://example.edu/t/12,restricted
+Automated Library Seat Occupancy,Lopez H.,ECE,2024,Infrared beam counters showing real-time study space availability.,iot;campus,https://example.edu/t/13,public
+Tagalog-English Technical Glossary,Mercado I.,CS,2025,Community-maintained bilingual glossary for engineering freshmen.,nlp;education,https://example.edu/t/14,public
+Plastic Bottle Reverse Vending Bin,Salazar J.,ME,2023,Mechanical sorter issuing canteen discount QR tokens.,recycling;hardware,https://example.edu/t/15,public
+Class Schedule Conflict Solver,Domingo K.,CS,2024,Constraint solver generating conflict-free enrollment plans.,algorithms;campus,https://example.edu/t/16,campus_only
+Low-Bandwidth Lecture Audio Summarizer,Pascual L.,IT,2025,Extracts study outlines from compressed audio transcripts.,nlp;accessibility,https://example.edu/t/17,campus_only
+Rainwater Harvesting Tank Monitor,Ocampo M.,CE,2024,Ultrasonic tank level alert system for campus gardens.,iot;water,https://example.edu/t/18,public
+Laboratory Equipment Reservation System,Evangelista N.,IS,2023,Tracks borrowing logs and calibration schedules for CpE labs.,inventory;campus,https://example.edu/t/19,campus_only
+Internal Faculty Evaluation Analytics,Soriano O.,IS,2024,Aggregated sentiment dashboard restricted to department chairs.,analytics;restricted,https://example.edu/t/20,restricted

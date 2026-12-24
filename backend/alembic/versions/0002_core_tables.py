@@ -132,6 +132,13 @@ def upgrade() -> None:
       PRIMARY KEY (issue_id, user_id)
     );
 
+    CREATE TABLE IF NOT EXISTS proposal_bookmarks (
+      proposal_id BIGINT REFERENCES proposals(id) ON DELETE CASCADE,
+      user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ DEFAULT now(),
+      PRIMARY KEY (proposal_id, user_id)
+    );
+
     CREATE INDEX IF NOT EXISTS issues_embedding_idx ON issues USING hnsw (embedding vector_cosine_ops);
     CREATE INDEX IF NOT EXISTS papers_embedding_idx ON papers USING hnsw (embedding vector_cosine_ops);
     CREATE INDEX IF NOT EXISTS releases_embedding_idx ON releases USING hnsw (embedding vector_cosine_ops);
@@ -141,6 +148,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute("""
     DROP TABLE IF EXISTS
+      proposal_bookmarks,
       issue_reactions,
       proposals,
       similar_projects,

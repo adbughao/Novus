@@ -1,0 +1,19 @@
+# Treat feed URLs and limits below as unverified until tested live.
+# If a source fails or forbids automated reading, set enabled: false and note it in PROGRESS.md.
+defaults:
+  user_agent: "Novus/0.1 (contact: you@example.edu)"
+  timeout_seconds: 20
+  retries: 3
+
+sources:
+  - {id: hn_ask, adapter: hackernews, kind: issue, domain: software, poll_minutes: 15, enabled: true}
+  - {id: so, adapter: stackexchange, site: stackoverflow, kind: issue, domain: software, poll_minutes: 30, enabled: true}
+  - {id: ee_se, adapter: stackexchange, site: electronics, kind: issue, domain: hardware, poll_minutes: 30, enabled: true}
+  - {id: gh_help, adapter: github, mode: issues, labels: ["help wanted", "good first issue"], kind: issue, domain: software, poll_minutes: 60, enabled: true}
+  - {id: gh_esp32, adapter: github, mode: issues, repos: ["espressif/arduino-esp32"], kind: issue, domain: hardware, poll_minutes: 60, enabled: true}
+  - {id: ard_forum, adapter: discourse, base_url: "https://forum.arduino.cc", kind: issue, domain: hardware, poll_minutes: 30, enabled: true}
+  - {id: hackaday, adapter: rss, url: "https://hackaday.com/blog/feed/", kind: release, domain: hardware, poll_minutes: 180, enabled: true}
+  - {id: lobsters, adapter: rss, url: "https://lobste.rs/rss", kind: release, domain: software, poll_minutes: 60, enabled: true}
+  - {id: arxiv_sw, adapter: arxiv, categories: ["cs.SE", "cs.CY", "cs.NI"], kind: paper, domain: software, poll_minutes: 1440, enabled: true}
+  - {id: arxiv_hw, adapter: arxiv, categories: ["cs.AR", "cs.RO", "eess.SP"], kind: paper, domain: hardware, poll_minutes: 1440, enabled: true}
+  - {id: openalex, adapter: openalex, kind: paper, domain: both, poll_minutes: 1440, enabled: true}
