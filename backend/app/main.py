@@ -15,6 +15,7 @@ from app.api import (
     proposals,
     releases,
     reports,
+    squads,
 )
 from app.config import settings
 
@@ -47,6 +48,7 @@ app.include_router(admin.router)
 app.include_router(labs.router)
 app.include_router(live_labs.router)
 app.include_router(matches.router)
+app.include_router(squads.router)
 app.include_router(channels.router)
 
 
