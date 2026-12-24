@@ -3,11 +3,12 @@ import hashlib
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
-from app.models.core import Issue
+from app.api.auth import current_user
+from app.models.core import Issue, User
 from app.moderation.filters import contains_profanity
 
 router = APIRouter(prefix="/issues", tags=["issues"])
@@ -34,9 +35,10 @@ class IssueOut(BaseModel):
     is_anonymous: bool
     first_seen: datetime | None
     last_seen: datetime | None
+    source_urls: list[str] = Field(default_factory=list)
 
 
-def _to_out(issue: Issue) -> IssueOut:
+def _to_out(issue: Issue, source_urls: list[str] | None = None) -> IssueOut:
     return IssueOut(
         id=issue.id,
         title=issue.title,
@@ -49,7 +51,20 @@ def _to_out(issue: Issue) -> IssueOut:
         is_anonymous=issue.is_anonymous,
         first_seen=issue.first_seen,
         last_seen=issue.last_seen,
+        source_urls=source_urls or [],
     )
+
+
+async def issue_sources(db: AsyncSession, ids: list[int]) -> dict[int, list[str]]:
+    if not ids:
+        return {}
+    rows = await db.execute(text(
+        "SELECT issue_id, url FROM issue_sources WHERE issue_id = ANY(:ids) ORDER BY id"
+    ), {"ids": ids})
+    sources: dict[int, list[str]] = {}
+    for issue_id, url in rows:
+        sources.setdefault(issue_id, []).append(url)
+    return sources
 
 
 @router.get("", response_model=list[IssueOut])
@@ -71,7 +86,9 @@ async def list_issues(
     stmt = stmt.order_by(Issue.report_count.desc(), Issue.id.desc()).limit(limit)
 
     result = await db.execute(stmt)
-    return [_to_out(row) for row in result.scalars().all()]
+    issues = result.scalars().all()
+    sources = await issue_sources(db, [row.id for row in issues])
+    return [_to_out(row, sources.get(row.id)) for row in issues]
 
 
 @router.get("/{issue_id}", response_model=IssueOut)
@@ -82,16 +99,24 @@ async def get_issue(issue_id: int, db: AsyncSession = Depends(get_db)) -> IssueO
     issue = result.scalar_one_or_none()
     if not issue:
         raise HTTPException(status_code=404, detail="Issue not found")
-    return _to_out(issue)
+    sources = await issue_sources(db, [issue.id])
+    return _to_out(issue, sources.get(issue.id))
 
 
 @router.post("", response_model=IssueOut, status_code=201)
-async def create_issue(body: IssueCreateIn, db: AsyncSession = Depends(get_db)) -> IssueOut:
+async def create_issue(
+    body: IssueCreateIn,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+) -> IssueOut:
     combined = f"{body.title} {body.pain_point or ''} {body.body or ''}"
     if contains_profanity(combined):
         raise HTTPException(status_code=400, detail="Content blocked by moderation filter")
 
     content_hash = hashlib.sha256(body.title.strip().lower().encode("utf-8")).hexdigest()
+    existing = await db.scalar(select(Issue.id).where(Issue.content_hash == content_hash))
+    if existing:
+        raise HTTPException(status_code=409, detail="An issue with this title already exists")
     now = datetime.now(UTC)
     issue = Issue(
         title=body.title.strip(),
@@ -100,6 +125,7 @@ async def create_issue(body: IssueCreateIn, db: AsyncSession = Depends(get_db)) 
         domain=body.domain,
         tags=body.tags,
         is_anonymous=body.is_anonymous,
+        author_id=user.id,
         visibility="public",
         report_count=1,
         first_seen=now,
@@ -113,15 +139,26 @@ async def create_issue(body: IssueCreateIn, db: AsyncSession = Depends(get_db)) 
 
 
 @router.post("/{issue_id}/me-too", response_model=IssueOut)
-async def me_too(issue_id: int, db: AsyncSession = Depends(get_db)) -> IssueOut:
+async def me_too(
+    issue_id: int,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+) -> IssueOut:
     result = await db.execute(
         select(Issue).where(Issue.id == issue_id, Issue.visibility == "public")
     )
     issue = result.scalar_one_or_none()
     if not issue:
         raise HTTPException(status_code=404, detail="Issue not found")
-    issue.report_count += 1
-    issue.last_seen = datetime.now(UTC)
+    reaction = await db.execute(text("""
+        INSERT INTO issue_reactions (issue_id, user_id) VALUES (:id, :uid)
+        ON CONFLICT DO NOTHING RETURNING issue_id
+    """), {"id": issue_id, "uid": user.id})
+    if reaction.scalar_one_or_none() is not None:
+        await db.execute(update(Issue).where(Issue.id == issue_id).values(
+            report_count=Issue.report_count + 1, last_seen=datetime.now(UTC)
+        ))
     await db.commit()
     await db.refresh(issue)
-    return _to_out(issue)
+    sources = await issue_sources(db, [issue.id])
+    return _to_out(issue, sources.get(issue.id))

@@ -6,6 +6,7 @@ export interface IssueItem {
   domain?: string | null;
   tags: string[];
   report_count: number;
+  source_urls?: string[];
 }
 
 export function IssueCard({
@@ -40,6 +41,12 @@ export function IssueCard({
           {issue.pain_point}
         </p>
       )}
+      {issue.source_urls?.filter((url) => /^https?:\/\//i.test(url)).map((url, index) => (
+        <a key={url} href={url} target="_blank" rel="noreferrer"
+          style={{ color: "var(--cyan)", fontSize: "0.8rem", marginRight: "0.6rem" }}>
+          Source {index + 1}
+        </a>
+      ))}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
         <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
           {issue.domain && (
