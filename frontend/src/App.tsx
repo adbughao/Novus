@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { apiRequest } from "./api/client";
+import { Moderation } from "./components/Moderation";
 import { Account } from "./components/Account";
 import { Explore } from "./components/Explore";
 import { ProposalForm } from "./components/ProposalForm";
@@ -98,6 +99,7 @@ export function App() {
           aiModel={aiProvider === "openai_compatible" ? aiModel : undefined}
           aiKey={aiProvider === "openai_compatible" ? aiKey : undefined} />}
 
+        {tab === "moderation" && <Moderation />}
         {tab === "account" && <Account />}
 
         {tab === "settings" && (
