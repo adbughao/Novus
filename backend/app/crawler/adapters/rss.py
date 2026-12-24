@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 import xml.etree.ElementTree as ET
 
@@ -43,4 +43,25 @@ class RSSAdapter(SourceAdapter):
                         tags=[self.name],
                     )
                 )
+        if not items:
+            ns = {"a": "http://www.w3.org/2005/Atom"}
+            for entry in root.findall("a:entry", ns)[:20]:
+                title = (entry.findtext("a:title", default="", namespaces=ns) or "").strip()
+                links = entry.findall("a:link", ns)
+                link = next((a.get("href", "") for a in links if a.get("rel", "alternate") == "alternate"), "")
+                body = entry.findtext("a:summary", default="", namespaces=ns)
+                date = entry.findtext("a:published", default="", namespaces=ns) or entry.findtext(
+                    "a:updated", default="", namespaces=ns
+                )
+                try:
+                    published = datetime.fromisoformat(date.replace("Z", "+00:00")) if date else None
+                except ValueError:
+                    published = None
+                if published and published.tzinfo is None:
+                    published = published.replace(tzinfo=UTC)
+                if since and published and published < since:
+                    continue
+                if title and link:
+                    items.append(RawItem(external_id=link, kind=self.kind, title=title,
+                        body=body or None, url=link, published_at=published, tags=[self.name]))
         return items
