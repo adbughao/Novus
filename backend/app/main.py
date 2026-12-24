@@ -8,6 +8,7 @@ from app.api import (
     channels,
     issues,
     labs,
+    live_labs,
     matches,
     papers,
     presence,
@@ -44,6 +45,7 @@ app.include_router(presence.router)
 app.include_router(reports.router)
 app.include_router(admin.router)
 app.include_router(labs.router)
+app.include_router(live_labs.router)
 app.include_router(matches.router)
 app.include_router(channels.router)
 

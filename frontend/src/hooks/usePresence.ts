@@ -5,6 +5,7 @@ export interface PersonPresence {
   user_id: string;
   username: string;
   seat?: number | null;
+  skin_id?: number | null;
 }
 
 export function usePresence(channelId: number, invisible: boolean, enabled: boolean = true) {
