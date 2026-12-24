@@ -13,6 +13,7 @@ from app.api import (
     matches,
     papers,
     presence,
+    privacy,
     proposals,
     releases,
     reports,
@@ -45,6 +46,7 @@ app.include_router(releases.router)
 app.include_router(papers.router)
 app.include_router(proposals.router)
 app.include_router(presence.router)
+app.include_router(privacy.router)
 app.include_router(reports.router)
 app.include_router(admin.router)
 app.include_router(labs.router)
