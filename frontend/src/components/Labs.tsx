@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "../api/client";
-import { Avatar } from "./Avatar";
+import { Avatar, type AvatarConfig } from "./Avatar";
+import { AvatarBuilder } from "./AvatarBuilder";
 import { LiveLab } from "./LiveLab";
 
 interface Project { title: string; url: string }
-interface Lab { username: string; rank_points: number; access: string; show_visitor_avatars: boolean; annotations_from?: string; skin_id: number | null; layout?: { projects?: Project[]; links?: Project[]; organizations?: string[]; decoration?: string } | null }
+interface Lab { username: string; rank_points: number; avatar?: Partial<AvatarConfig> | null; access: string; show_visitor_avatars: boolean; annotations_from?: string; skin_id: number | null; layout?: { projects?: Project[]; links?: Project[]; organizations?: string[]; decoration?: string } | null }
 interface Note { id: number; hotspot: string; body: string; username: string | null }
 
 export function Labs() {
@@ -17,6 +18,7 @@ export function Labs() {
   const [annotationsFrom, setAnnotationsFrom] = useState("everyone");
   const [visible, setVisible] = useState(true);
   const [skin, setSkin] = useState(1);
+  const [myAvatar, setMyAvatar] = useState<Partial<AvatarConfig> | null>(null);
   const [rank, setRank] = useState(0);
   const [projects, setProjects] = useState<Project[]>([]);
   const [links, setLinks] = useState<Project[]>([]);
@@ -45,6 +47,7 @@ export function Labs() {
       setAnnotationsFrom(data.annotations_from ?? "everyone");
       setVisible(data.show_visitor_avatars ?? true);
       setSkin(data.skin_id ?? 1);
+      setMyAvatar(data.avatar ?? null);
       setRank(data.rank_points ?? 0);
       setProjects(data.layout?.projects ?? []);
       setLinks(data.layout?.links ?? []);
@@ -106,7 +109,7 @@ export function Labs() {
         : lab.layout?.decoration === "stars" ? "radial-gradient(#526477 1px, transparent 1px)" : undefined,
       backgroundSize: "24px 24px",
       border: `1px solid ${lab.skin_id === 2 ? "#FF2E93" : lab.skin_id === 3 ? "#39FF88" : "var(--cyan)"}`, padding: "1rem" }}>
-      <h3><Avatar skin={lab.skin_id} /> {lab.username}'s Lab</h3><p>Contribution points {lab.rank_points}</p>
+      <h3><Avatar avatar={lab.avatar} skin={lab.skin_id} size={56} /> {lab.username}'s Lab</h3><p>Contribution points {lab.rank_points}</p>
       <p>Room decoration: {lab.layout?.decoration ?? "plain"}</p>
       <LiveLab key={lab.username} username={lab.username} />
       <h4>Projects</h4>
@@ -125,6 +128,12 @@ export function Labs() {
       </form>
     </article>}
     <h3>My Lab settings</h3>
+    {settingsLoaded && <details style={{ marginBottom: "0.75rem" }}>
+      <summary>Customize cyberpunk pixel character</summary>
+      <div style={{ marginTop: "0.75rem" }}>
+        <AvatarBuilder initial={myAvatar} onSaved={(av) => setMyAvatar(av)} />
+      </div>
+    </details>}
     {visits !== null && <p>Anonymous visit count in the last 90 days {visits}</p>}
     <form onSubmit={(e) => { e.preventDefault(); void save(); }} style={{ display: "grid", gap: "0.5rem", maxWidth: 420 }}>
       <label>Access <select value={access} onChange={(e) => setAccess(e.target.value)}>

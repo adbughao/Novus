@@ -117,7 +117,7 @@ async def my_lab(user: User = Depends(current_user), db: AsyncSession = Depends(
         SELECT access, show_visitor_avatars, annotations_from, skin_id, layout
         FROM labs WHERE user_id = :uid
     """), {"uid": user.id})).mappings().one_or_none()
-    return {**(dict(row) if row else {}), "rank_points": user.rank_points}
+    return {**(dict(row) if row else {}), "rank_points": user.rank_points, "avatar": user.avatar or {}}
 
 
 @router.get("/{username}")
@@ -147,6 +147,7 @@ async def get_lab(
     return {
         "username": owner.username,
         "rank_points": owner.rank_points,
+        "avatar": owner.avatar or {},
         "access": lab["access"] if lab else "everyone",
         "show_visitor_avatars": lab["show_visitor_avatars"] if lab else True,
         "skin_id": lab["skin_id"] if lab else None,

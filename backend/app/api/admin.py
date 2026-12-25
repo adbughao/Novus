@@ -70,7 +70,7 @@ async def remove_user(uid: uuid.UUID, user: User = Depends(current_user), db: As
     if user.role != "admin" or uid == user.id:
         raise HTTPException(403, "Admin required")
     found = await db.scalar(text("""UPDATE users SET banned=true, deleted_at=now(),
-      email=:email, username=:name, password_hash='disabled', email_verified=false, institution_id=NULL
+      email=:email, username=:name, password_hash='disabled', email_verified=false, institution_id=NULL, avatar='{}'::jsonb
       WHERE id=:id AND role='student' AND NOT is_bot AND deleted_at IS NULL RETURNING id"""),
       {"id": uid, "email": f"deleted-{uid}@invalid.local", "name": f"deleted-{uid.hex}"})
     if not found:

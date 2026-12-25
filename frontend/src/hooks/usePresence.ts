@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "../api/client";
+import type { AvatarConfig } from "../components/Avatar";
 
 export interface PersonPresence {
   user_id: string;
   username: string;
   seat?: number | null;
   skin_id?: number | null;
+  avatar?: Partial<AvatarConfig> | null;
 }
 
 export function usePresence(channelId: number, invisible: boolean, enabled: boolean = true) {

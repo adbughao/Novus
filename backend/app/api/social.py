@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import current_user, optional_user
 from app.api.blocks import blocked_pair
+from app.avatar import AvatarConfig
 from app.db import get_db
 from app.models.core import User
 from app.moderation.filters import contains_profanity
@@ -74,6 +75,17 @@ async def item_visible(db, kind, item_id, uid):
     return await db.scalar(text(sql), {"id": item_id, "uid": uid})
 
 
+@router.patch("/avatar")
+async def update_avatar(body: AvatarConfig, user: User = Depends(current_user),
+                        db: AsyncSession = Depends(get_db)) -> dict:
+    import json
+    payload = body.model_dump()
+    await db.execute(text("UPDATE users SET avatar = CAST(:avatar AS jsonb) WHERE id = :uid"),
+                     {"avatar": json.dumps(payload), "uid": user.id})
+    await db.commit()
+    return {"ok": True, "avatar": payload}
+
+
 @router.patch("/profile")
 async def update_profile(body: ProfileIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     await db.execute(text("""INSERT INTO social_profiles (user_id,bio,show_saved) VALUES (:uid,:bio,:show)
@@ -105,7 +117,9 @@ async def profile(name: str, user: User | None = Depends(optional_user), db: Asy
             # Never disclose private saved content to a visitor.
             if title:
                 saved.append({**dict(item), "title": title})
+    owner_avatar = await db.scalar(text("SELECT avatar FROM users WHERE id=:uid"), {"uid": uid})
     return {"username": name, "bio": row["bio"] if row else "", "show_saved": bool(row and row["show_saved"]),
+            "avatar": owner_avatar or {},
             "is_owner": viewer == uid, "connection": relation["status"] if relation else None,
             "incoming": bool(relation and relation["requester"] == uid), "saved": saved,
             "posts": await visible_posts(db, viewer, uid)}
@@ -181,7 +195,7 @@ async def unsave(kind: Kind, item_id: int, user: User = Depends(current_user), d
 
 async def visible_posts(db, viewer, author=None):
     rows = await db.execute(text("""
-      SELECT p.id,p.body,p.audience,p.item_kind,p.item_id,p.repost_id,p.created_at,u.username,
+      SELECT p.id,p.body,p.audience,p.item_kind,p.item_id,p.repost_id,p.created_at,u.username,u.avatar,
         p.author_id=:viewer AS own, original.body AS original_body,
         (SELECT count(*) FROM social_likes l WHERE l.post_id=p.id) AS likes,
         EXISTS(SELECT 1 FROM social_likes l WHERE l.post_id=p.id AND l.user_id=:viewer) AS liked

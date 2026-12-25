@@ -38,6 +38,7 @@ class UserOut(BaseModel):
     role: str
     rank_points: int
     verification_required: bool = False
+    avatar: dict = Field(default_factory=dict)
 
 
 class EmailIn(BaseModel):
@@ -143,6 +144,7 @@ async def register(body: RegisterIn, response: Response, db: AsyncSession = Depe
         username=user.username,
         role=user.role,
         rank_points=user.rank_points,
+        avatar=user.avatar or {},
     )
 
 
@@ -168,6 +170,7 @@ async def login(body: LoginIn, response: Response, db: AsyncSession = Depends(ge
         username=user.username,
         role=user.role,
         rank_points=user.rank_points,
+        avatar=user.avatar or {},
     )
 
 
@@ -220,6 +223,7 @@ async def me(user: User = Depends(current_user)) -> UserOut:
         username=user.username,
         role=user.role,
         rank_points=user.rank_points,
+        avatar=user.avatar or {},
     )
 
 

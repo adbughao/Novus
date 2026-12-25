@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "../api/client";
+import { Avatar, type AvatarConfig } from "./Avatar";
+import { AvatarBuilder } from "./AvatarBuilder";
 
 type Kind = "issues" | "releases" | "papers" | "proposals";
 type Audience = "public" | "connections" | "private";
-export interface Post { id: number; body: string; audience: Audience; username: string; own: boolean;
+export interface Post { id: number; body: string; audience: Audience; username: string; avatar?: Partial<AvatarConfig> | null; own: boolean;
   likes: number; liked: boolean; item_kind?: Kind; item_id?: number; item_title?: string;
   repost_id?: number; original_body?: string }
-interface Profile { username: string; bio: string; show_saved: boolean; is_owner: boolean;
+interface Profile { username: string; bio: string; show_saved: boolean; avatar?: Partial<AvatarConfig> | null; is_owner: boolean;
   connection: string | null; incoming: boolean; posts: Post[]; saved: { kind: Kind; item_id: number; title: string }[] }
 
 export function SaveButton({ kind, id }: { kind: Kind; id: number }) {
@@ -29,7 +31,7 @@ export function SaveButton({ kind, id }: { kind: Kind; id: number }) {
       savedCache = null; window.dispatchEvent(new Event("novus-saved"));
     } catch { setStatus("Sign in to save this item."); }
   }
-  return <span className="save-action"><button onClick={() => void toggle()}>{saved ? "Unsave" : "Save"}</button>
+  return <span className="save-action"><button className={saved ? "pill-btn active" : "pill-btn"} onClick={() => void toggle()}>{saved ? "Unsave" : "Save"}</button>
     {status && <small role="status">{status}</small>}</span>;
 }
 
@@ -55,21 +57,23 @@ export function PostCard({ post, onChange, onProfile }: {
     } catch { setStatus("Could not complete action. Sign in and try again."); }
   }
   return <article className="social-card">
-    <div className="post-heading"><span className="initial-avatar">{post.username[0].toUpperCase()}</span>
-      <div><button className="text-button" onClick={() => onProfile?.(post.username)}>{post.username}</button>
+    <div className="post-heading"><Avatar avatar={post.avatar} size={42} />
+      <div><button className="text-button" onClick={() => onProfile?.(post.username)}><strong>@{post.username}</strong></button>
         <small>{post.audience}</small></div></div>
     {editing ? <div className="stack"><textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} />
       <AudienceSelect value={audience} onChange={setAudience} />
-      <button onClick={() => void action(`/social/posts/${post.id}`, "PATCH", { body, audience })}>Save changes</button>
-      <button onClick={() => setEditing(false)}>Cancel</button></div> : <p>{post.body}</p>}
-    {post.item_kind && <small>Attached {post.item_kind} · {post.item_title || "Unavailable"}</small>}
+      <div className="actions">
+        <button className="primary" onClick={() => void action(`/social/posts/${post.id}`, "PATCH", { body, audience })}>Save changes</button>
+        <button onClick={() => setEditing(false)}>Cancel</button>
+      </div></div> : <p className="post-body">{post.body}</p>}
+    {post.item_kind && <div className="tag-chip accent" style={{ display: "inline-block", marginBottom: "0.45rem" }}>Attached {post.item_kind}: {post.item_title || "Unavailable"}</div>}
     {post.repost_id && <blockquote>{post.original_body || "Original post is no longer public."}</blockquote>}
-    <div className="actions">
-      <button onClick={() => void action(`/social/posts/${post.id}/like`, post.liked ? "DELETE" : "POST")}>
-        {post.liked ? "Unlike" : "Like"} · {post.likes}</button>
-      {post.audience === "public" && <button onClick={() => void action("/social/posts", "POST", { repost_id: post.id })}>Repost</button>}
-      {post.own && <><button onClick={() => setEditing(!editing)}>Edit audience</button>
-        <button onClick={() => { if (window.confirm("Delete this post?")) void action(`/social/posts/${post.id}`, "DELETE"); }}>Delete</button></>}
+    <div className="card-actions">
+      <button className={post.liked ? "pill-btn active" : "pill-btn"} onClick={() => void action(`/social/posts/${post.id}/like`, post.liked ? "DELETE" : "POST")}>
+        {post.liked ? "Liked" : "Like"} · {post.likes}</button>
+      {post.audience === "public" && <button className="pill-btn" onClick={() => void action("/social/posts", "POST", { repost_id: post.id })}>Repost</button>}
+      {post.own && <><button className="pill-btn" onClick={() => setEditing(!editing)}>Edit audience</button>
+        <button className="pill-btn" onClick={() => { if (window.confirm("Delete this post?")) void action(`/social/posts/${post.id}`, "DELETE"); }}>Delete</button></>}
     </div>{status && <small role="status">{status}</small>}
   </article>;
 }
@@ -151,18 +155,26 @@ export function Social({ initialName }: { initialName?: string }) {
       .then(() => { setLastPostId(null); setStatus("Post undone."); if (me) void load(me); })
       .catch(() => setStatus("Could not undo post.")); }}>Undo last post</button>}
     {profile && <>
-      <article className="social-card"><div className="post-heading"><span className="initial-avatar large">{profile.username[0].toUpperCase()}</span>
-        <div><h2>{profile.username}</h2><small>Student profile</small></div></div>
-        <a href={`/?profile=${encodeURIComponent(profile.username)}`}>Profile link</a>
+      <article className="social-card stack"><div className="post-heading"><Avatar avatar={profile.avatar} size={68} label={`${profile.username}'s cyberpunk pixel character`} />
+        <div><h2>@{profile.username}</h2><small>Student profile</small>
+          <div><a href={`/?profile=${encodeURIComponent(profile.username)}`}>Profile link ↗</a></div></div></div>
         {profile.is_owner ? <div className="stack">
+          <details>
+            <summary>Customize cyberpunk pixel character</summary>
+            <div style={{ marginTop: "0.75rem" }}>
+              <AvatarBuilder initial={profile.avatar} onSaved={(av) => setProfile({ ...profile, avatar: av })} />
+            </div>
+          </details>
           <label>Bio <textarea value={bio} maxLength={500} onChange={(e) => setBio(e.target.value)} /></label>
           <label><input type="checkbox" checked={showSaved} onChange={(e) => setShowSaved(e.target.checked)} /> Show public saved items</label>
-          <button onClick={() => void action("/social/profile", "PATCH", { bio, show_saved: showSaved })}>Update profile</button>
-        </div> : <><p>{profile.bio}</p>
-          {!profile.connection ? <button onClick={() => void action(`/social/connections/${profile.username}`, "POST")}>Add connection</button>
-            : <><p>{profile.connection}</p>{profile.incoming && profile.connection === "pending" &&
-              <button onClick={() => void action(`/social/connections/${profile.username}/accept`, "POST")}>Accept</button>}
-              <button onClick={() => void action(`/social/connections/${profile.username}`, "DELETE")}>Remove connection</button></>}
+          <button className="primary" style={{ width: "fit-content" }} onClick={() => void action("/social/profile", "PATCH", { bio, show_saved: showSaved })}>Update profile</button>
+        </div> : <><p>{profile.bio || "No bio yet."}</p>
+          <div className="actions">
+          {!profile.connection ? <button className="primary" onClick={() => void action(`/social/connections/${profile.username}`, "POST")}>Add connection</button>
+            : <><span className="tag-chip accent">{profile.connection}</span>{profile.incoming && profile.connection === "pending" &&
+              <button className="primary" onClick={() => void action(`/social/connections/${profile.username}/accept`, "POST")}>Accept</button>}
+              <button className="pill-btn" onClick={() => void action(`/social/connections/${profile.username}`, "DELETE")}>Remove connection</button></>}
+          </div>
         </>}
       </article>
       {profile.is_owner && <article className="social-card stack">

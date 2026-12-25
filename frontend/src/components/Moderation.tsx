@@ -61,16 +61,16 @@ export function Moderation() {
   return <section>
     <h2>Admin dashboard</h2>
     <p>Access is restricted to platform administrators.</p>
-    {overview && <article className="social-card actions" aria-label="Platform overview">
-      <span><strong>{overview.issues}</strong> issues</span>
-      <span><strong>{overview.releases}</strong> releases</span>
-      <span><strong>{overview.papers}</strong> papers</span>
-      <span><strong>{overview.proposals}</strong> proposals</span>
-      <span><strong>{overview.students}</strong> students</span>
-      <span><strong>{overview.banned}</strong> banned</span>
-      <span><strong>{overview.open_reports}</strong> open reports</span>
-      <span><strong>{overview.enabled_sources}</strong> active sources</span>
-    </article>}
+    {overview && <div className="stat-grid" aria-label="Platform overview">
+      <div className="stat-card"><strong>{overview.issues}</strong><span>Issues</span></div>
+      <div className="stat-card"><strong>{overview.releases}</strong><span>Releases</span></div>
+      <div className="stat-card"><strong>{overview.papers}</strong><span>Papers</span></div>
+      <div className="stat-card"><strong>{overview.proposals}</strong><span>Proposals</span></div>
+      <div className="stat-card"><strong>{overview.students}</strong><span>Students</span></div>
+      <div className="stat-card"><strong>{overview.banned}</strong><span>Banned</span></div>
+      <div className="stat-card"><strong>{overview.open_reports}</strong><span>Open reports</span></div>
+      <div className="stat-card"><strong>{overview.enabled_sources}</strong><span>Active sources</span></div>
+    </div>}
     {error && <p role="alert">{error}</p>}
     <h3>Report queue</h3>
     {reports.map((r) => <article key={r.id}>

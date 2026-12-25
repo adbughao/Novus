@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
 from app.api.auth import current_user, optional_user
+from app.crawler.text import plain_summary
 from app.models.core import Issue, User
 from app.moderation.filters import contains_profanity
 from app.moderation.rate_limit import enforce_limit
@@ -52,14 +53,21 @@ class IssueOut(BaseModel):
     difficulty: int | None = None
     est_weeks: int | None = None
     est_budget_php: int | None = None
+    builder_count: int = 0
+    building_by_me: bool = False
 
 
-def _to_out(issue: Issue, source_urls: list[str] | None = None) -> IssueOut:
+def _to_out(
+    issue: Issue,
+    source_urls: list[str] | None = None,
+    builder_count: int = 0,
+    building_by_me: bool = False,
+) -> IssueOut:
     return IssueOut(
         id=issue.id,
         title=issue.title,
-        pain_point=issue.pain_point,
-        body=issue.body,
+        pain_point=plain_summary(issue.pain_point, 500) if issue.pain_point else None,
+        body=plain_summary(issue.body, 1200) if issue.body else None,
         status=issue.status,
         domain=issue.domain,
         tags=issue.tags or [],
@@ -71,7 +79,29 @@ def _to_out(issue: Issue, source_urls: list[str] | None = None) -> IssueOut:
         origin=issue.origin or "web",
         field=issue.field or [], course=issue.course, sdg=issue.sdg or [],
         difficulty=issue.difficulty, est_weeks=issue.est_weeks, est_budget_php=issue.est_budget_php,
+        builder_count=builder_count,
+        building_by_me=building_by_me,
     )
+
+
+async def issue_builders_map(
+    db: AsyncSession,
+    ids: list[int],
+    viewer_id=None,
+) -> tuple[dict[int, int], set[int]]:
+    if not ids:
+        return {}, set()
+    rows = await db.execute(text(
+        "SELECT issue_id, count(*) FROM issue_builders WHERE issue_id = ANY(:ids) GROUP BY issue_id"
+    ), {"ids": ids})
+    counts = {row[0]: int(row[1]) for row in rows}
+    mine: set[int] = set()
+    if viewer_id is not None:
+        mrows = await db.execute(text(
+            "SELECT issue_id FROM issue_builders WHERE issue_id = ANY(:ids) AND user_id = :uid"
+        ), {"ids": ids, "uid": viewer_id})
+        mine = {row[0] for row in mrows}
+    return counts, mine
 
 
 async def issue_sources(db: AsyncSession, ids: list[int]) -> dict[int, list[str]]:
@@ -103,6 +133,7 @@ async def list_issues(
     source: int | None = None,
     tag: str | None = None,
     sort: str = Query(default="relevant", pattern="^(relevant|recent)$"),
+    user: User | None = Depends(optional_user),
     db: AsyncSession = Depends(get_db),
 ) -> list[IssueOut]:
     stmt = select(Issue).where(Issue.visibility == "public")
@@ -139,8 +170,10 @@ async def list_issues(
 
     result = await db.execute(stmt)
     issues = result.scalars().all()
-    sources = await issue_sources(db, [row.id for row in issues])
-    return [_to_out(row, sources.get(row.id)) for row in issues]
+    ids = [row.id for row in issues]
+    sources = await issue_sources(db, ids)
+    counts, mine = await issue_builders_map(db, ids, user.id if user else None)
+    return [_to_out(row, sources.get(row.id), counts.get(row.id, 0), row.id in mine) for row in issues]
 
 
 @router.get("/{issue_id}", response_model=IssueOut)
@@ -156,7 +189,8 @@ async def get_issue(issue_id: int, user: User | None = Depends(optional_user),
     if not issue:
         raise HTTPException(status_code=404, detail="Issue not found")
     sources = await issue_sources(db, [issue.id])
-    return _to_out(issue, sources.get(issue.id))
+    counts, mine = await issue_builders_map(db, [issue.id], user.id if user else None)
+    return _to_out(issue, sources.get(issue.id), counts.get(issue.id, 0), issue.id in mine)
 
 
 class IssueAudience(BaseModel):
@@ -245,4 +279,27 @@ async def me_too(
     await db.commit()
     await db.refresh(issue)
     sources = await issue_sources(db, [issue.id])
-    return _to_out(issue, sources.get(issue.id))
+    counts, mine = await issue_builders_map(db, [issue.id], user.id)
+    return _to_out(issue, sources.get(issue.id), counts.get(issue.id, 0), issue.id in mine)
+
+
+@router.post("/{issue_id}/building", response_model=IssueOut)
+async def toggle_building(
+    issue_id: int,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+) -> IssueOut:
+    issue = await db.scalar(select(Issue).where(Issue.id == issue_id, Issue.visibility == "public"))
+    if not issue:
+        raise HTTPException(status_code=404, detail="Issue not found")
+    deleted = await db.scalar(text(
+        "DELETE FROM issue_builders WHERE issue_id = :id AND user_id = :uid RETURNING issue_id"
+    ), {"id": issue_id, "uid": user.id})
+    if deleted is None:
+        await db.execute(text(
+            "INSERT INTO issue_builders (issue_id, user_id) VALUES (:id, :uid) ON CONFLICT DO NOTHING"
+        ), {"id": issue_id, "uid": user.id})
+    await db.commit()
+    sources = await issue_sources(db, [issue.id])
+    counts, mine = await issue_builders_map(db, [issue.id], user.id)
+    return _to_out(issue, sources.get(issue.id), counts.get(issue.id, 0), issue.id in mine)

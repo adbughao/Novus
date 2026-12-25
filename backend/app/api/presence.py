@@ -71,7 +71,7 @@ async def heartbeat(
         else:
             skin = await db.scalar(text("SELECT skin_id FROM labs WHERE user_id = :uid"), {"uid": user.id})
             payload = json.dumps({"user_id": str(user.id), "username": user.username,
-                                  "seat": seat or None, "skin_id": skin})
+                                  "seat": seat or None, "skin_id": skin, "avatar": user.avatar or {}})
             await r.setex(f"presence:{cid}:{user.id}", 30, payload)
             await r.delete(f"hidden:{cid}:{user.id}")
     finally:

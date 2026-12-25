@@ -14,6 +14,7 @@ import { useReduceMotion } from "./hooks/useReduceMotion";
 import { Icon } from "./components/Navigation";
 import { Discovery } from "./components/Discovery";
 import { Social } from "./components/Social";
+import { Avatar, type AvatarConfig } from "./components/Avatar";
 
 type Tab = "home" | "issues" | "releases" | "papers" | "proposal" | "moderation" | "squads" | "channels" | "labs" | "account" | "settings" | "leaderboard" | "institutions" | "discover" | "profile";
 
@@ -39,9 +40,14 @@ export function App() {
   }, []);
   const [profileName, setProfileName] = useState<string | undefined>(() => new URLSearchParams(window.location.search).get("profile") || undefined);
   const [role, setRole] = useState("");
+  const [me, setMe] = useState<{ username: string; role: string; avatar?: Partial<AvatarConfig> | null } | null>(null);
   const [mobileMenu, setMobileMenu] = useState(false);
   useEffect(() => {
-    const refresh = () => { apiRequest<{ role: string }>("/auth/me").then((u) => setRole(u.role)).catch(() => setRole("")); };
+    const refresh = () => {
+      apiRequest<{ username: string; role: string; avatar?: Partial<AvatarConfig> | null }>("/auth/me")
+        .then((u) => { setRole(u.role); setMe(u); })
+        .catch(() => { setRole(""); setMe(null); });
+    };
     refresh(); window.addEventListener("novus-session", refresh);
     return () => window.removeEventListener("novus-session", refresh);
   }, []);
@@ -108,11 +114,27 @@ export function App() {
             <Icon name="profile" /><span>{mobileMenu ? "Close" : "More"}</span>
           </button>
         </nav>
+        {me && (
+          <button className="sidebar-user" onClick={() => { setProfileName(undefined); setTab("profile"); setMobileMenu(false); }}>
+            <Avatar avatar={me.avatar} size={36} />
+            <span style={{ minWidth: 0 }}>
+              <strong>@{me.username}</strong>
+              <small>{me.role === "admin" ? "Administrator" : "Edit character & profile"}</small>
+            </span>
+          </button>
+        )}
       </aside>
       <div className="workspace">
         <header className="topbar"><div><span className="eyebrow">NOVUS / WORKSPACE</span>
           <h1>{tab === "home" ? "Home feed" : tab === "moderation" ? "Admin dashboard" : tab}</h1></div>
-          <button className="theme-toggle" onClick={() => setLight(!light)}>{light ? "Dark mode" : "Light mode"}</button>
+          <div className="topbar-actions">
+            {me && (
+              <button className="avatar-btn" aria-label="Open profile" onClick={() => { setProfileName(undefined); setTab("profile"); }}>
+                <Avatar avatar={me.avatar} size={30} />
+              </button>
+            )}
+            <button className="theme-toggle" onClick={() => setLight(!light)}>{light ? "Dark mode" : "Light mode"}</button>
+          </div>
         </header>
       <main className="main-content">
         {verification && <p role="status">{verification}</p>}

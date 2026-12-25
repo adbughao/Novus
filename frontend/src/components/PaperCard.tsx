@@ -12,31 +12,26 @@ export interface PaperItem {
 
 export function PaperCard({ paper }: { paper: PaperItem }) {
   return (
-    <article
-      style={{
-        background: "var(--panel)",
-        border: "1px solid var(--border)",
-        borderRadius: "6px",
-        padding: "1rem",
-      }}
-    >
-      <h3 style={{ margin: "0 0 0.3rem", fontSize: "0.95rem", color: "var(--text)" }}>
-        {paper.title}
-      </h3>
-      <p style={{ margin: "0 0 0.5rem", color: "var(--muted)", fontSize: "0.75rem" }}>
-        {paper.institution_name ? `${paper.institution_name} · ` : ""}
-        {paper.authors.join(", ")}
-        {paper.year ? ` · ${paper.year}` : ""}
-        {paper.open_access ? " · [OPEN ACCESS]" : ""}
-      </p>
-      {paper.abstract && (
-        <p style={{ margin: "0 0 0.6rem", color: "var(--text)", fontSize: "0.85rem" }}>
-          {paper.abstract}
-        </p>
+    <article className="feed-card">
+      <div className="card-meta-row">
+        <div className="actions">
+          <span className="tag-chip accent">{paper.origin === "campus" ? "Campus" : "Research"}</span>
+          {paper.open_access && <span className="status-chip">Open access</span>}
+        </div>
+        {paper.year && <small>{paper.year}</small>}
+      </div>
+      <h3 className="card-title">{paper.title}</h3>
+      {(paper.institution_name || paper.authors.length > 0) && (
+        <small style={{ display: "block", marginBottom: "0.45rem" }}>
+          {paper.institution_name ? `${paper.institution_name} · ` : ""}
+          {paper.authors.slice(0, 5).join(", ")}
+          {paper.authors.length > 5 ? " et al." : ""}
+        </small>
       )}
-      <a href={paper.url} target="_blank" rel="noreferrer" style={{ color: "var(--cyan)", fontSize: "0.75rem" }}>
-        Open link
-      </a>
+      {paper.abstract && <p className="card-desc">{paper.abstract}</p>}
+      <div className="card-actions">
+        <a href={paper.url} target="_blank" rel="noreferrer">Open link ↗</a>
+      </div>
     </article>
   );
 }

@@ -17,7 +17,7 @@ function Workshop({ id }: { id: number }) {
       {Array.from({ length: 20 }, (_, i) => {
         const p = people.find((person) => person.seat === i + 1);
         return <div key={i} style={{ background: "var(--panel)", border: "1px solid var(--border)", textAlign: "center", minHeight: 70 }}>
-          {p ? <><Avatar skin={p.skin_id} /><div style={{ overflowWrap: "anywhere" }}>{p.username}</div></> :
+          {p ? <><Avatar avatar={p.avatar} skin={p.skin_id} size={40} /><div style={{ overflowWrap: "anywhere" }}>{p.username}</div></> :
             <small>Seat {i + 1}</small>}
         </div>;
       })}

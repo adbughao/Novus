@@ -51,13 +51,14 @@ async def live_lab(socket: WebSocket, username: str) -> None:
             """), {"uid": owner.id})).mappings().one_or_none()
             if not await can_visit(db, owner.id, user, lab["access"] if lab else "everyone"):
                 return None
-            return (str(owner.id), user.username, lab["show_visitor_avatars"] if lab else True)
+            return (str(owner.id), user.username, lab["show_visitor_avatars"] if lab else True,
+                    lab["skin_id"] if lab else None, user.avatar or {})
 
     info = await access()
     if not info:
         await socket.close(code=1008)
         return
-    owner_id, name, show = info
+    owner_id, name, show, skin_id, avatar = info
     key = f"lab-live:{owner_id}:{uuid.uuid4()}"
     client = redis.from_url(settings.valkey_url, decode_responses=True)
     await socket.accept()
@@ -70,7 +71,7 @@ async def live_lab(socket: WebSocket, username: str) -> None:
             if not info:
                 await socket.close(code=1008)
                 return
-            _, name, show = info
+            _, name, show, skin_id, avatar = info
             try:
                 raw = await asyncio.wait_for(socket.receive_text(), timeout=2)
                 if len(raw) > 1024:
@@ -95,6 +96,7 @@ async def live_lab(socket: WebSocket, username: str) -> None:
             else:
                 await client.setex(key, 15, json.dumps({
                     "user_id": str(uid), "username": name, "x": position.x, "y": position.y,
+                    "skin_id": skin_id, "avatar": avatar,
                 }))
             people = []
             async for item_key in client.scan_iter(match=f"lab-live:{owner_id}:*"):

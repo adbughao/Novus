@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Avatar } from "./Avatar";
+import { Avatar, type AvatarConfig } from "./Avatar";
 
-interface Visitor { user_id: string; username: string; x: number; y: number }
+interface Visitor { user_id: string; username: string; x: number; y: number; skin_id?: number | null; avatar?: Partial<AvatarConfig> | null }
 
 export function LiveLab({ username }: { username: string }) {
   const socket = useRef<WebSocket | null>(null);
@@ -47,7 +47,7 @@ export function LiveLab({ username }: { username: string }) {
         }}>
         {people.map((p) => <div key={p.user_id} style={{ position: "absolute", left: `${p.x}%`, top: `${p.y}%`,
           transform: "translate(-50%, -50%)", pointerEvents: "none", textAlign: "center" }}>
-          <Avatar /><small>{p.username}</small>
+          <Avatar avatar={p.avatar} skin={p.skin_id} size={42} /><small>{p.username}</small>
         </div>)}
       </div>
       <button disabled={!ownerPosition} onClick={() => ownerPosition && setPosition({ x: ownerPosition.x, y: ownerPosition.y })}>Go to owner</button>

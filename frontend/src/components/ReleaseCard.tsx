@@ -10,31 +10,20 @@ export interface ReleaseItem {
 
 export function ReleaseCard({ release }: { release: ReleaseItem }) {
   return (
-    <article
-      style={{
-        background: "var(--panel)",
-        border: "1px solid var(--border)",
-        borderRadius: "6px",
-        padding: "1rem",
-      }}
-    >
-      <h3 style={{ margin: "0 0 0.35rem", fontSize: "0.95rem", color: "var(--text)" }}>
-        {release.title || "Untitled release"}
-      </h3>
-      {release.changelog_summary && (
-        <p style={{ margin: "0 0 0.6rem", color: "var(--muted)", fontSize: "0.85rem" }}>
-          {release.changelog_summary}
-        </p>
-      )}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.75rem" }}>
-        <span style={{ color: "var(--muted)" }}>
-          {release.tags.map((tag) => `[${tag}] `).join("")}
-          {release.domain ? `[${release.domain}] ` : ""}
-          {release.published_at ? release.published_at.slice(0, 10) : ""}
-        </span>
-        <a href={release.url} target="_blank" rel="noreferrer" style={{ color: "var(--cyan)" }}>
-          Open original
-        </a>
+    <article className="feed-card">
+      <div className="card-meta-row">
+        <div className="actions">
+          {release.domain && <span className="tag-chip accent">#{release.domain}</span>}
+          {release.tags.slice(0, 5).map((tag) => (
+            <span key={tag} className="tag-chip">{tag}</span>
+          ))}
+        </div>
+        {release.published_at && <small>{release.published_at.slice(0, 10)}</small>}
+      </div>
+      <h3 className="card-title">{release.title || "Untitled release"}</h3>
+      {release.changelog_summary && <p className="card-desc">{release.changelog_summary}</p>}
+      <div className="card-actions">
+        <a href={release.url} target="_blank" rel="noreferrer">Open original ↗</a>
       </div>
     </article>
   );

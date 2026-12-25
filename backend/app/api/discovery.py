@@ -129,7 +129,7 @@ async def top(period: str = Query(default="week", pattern="^(day|week|month)$"),
         WHERE e.created_at >= now() - (:days * interval '1 day') AND e.user_id <> o.uid
         GROUP BY o.uid
       )
-      SELECT u.username,u.rank_points,coalesce(r.score,0) AS score FROM users u
+      SELECT u.username,u.rank_points,u.avatar,coalesce(r.score,0) AS score FROM users u
       JOIN user_settings s ON s.user_id=u.id AND s.leaderboard_visible
       LEFT JOIN received r ON r.uid=u.id
       WHERE NOT u.is_bot AND NOT u.banned AND u.deleted_at IS NULL AND u.role='student'

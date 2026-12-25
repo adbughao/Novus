@@ -29,7 +29,7 @@ class DeleteIn(BaseModel):
 @router.get("/export")
 async def export_data(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)) -> dict:
     data = {"account": {"username": user.username, "email": user.email,
-                        "email_verified": user.email_verified}}
+                        "email_verified": user.email_verified, "avatar": user.avatar or {}}}
     queries = {
         "settings": "SELECT invisible_default, hall_enabled, reduce_motion, ai_provider, ai_model FROM user_settings WHERE user_id = :uid",
         "issues": "SELECT id, title, body, is_anonymous FROM issues WHERE author_id = :uid",
@@ -79,6 +79,7 @@ async def delete_account(body: DeleteIn, response: Response, user: User = Depend
     user.password_hash = "disabled"
     user.email_verified = False
     user.institution_id = None
+    user.avatar = {}
     await db.execute(text("DELETE FROM squads WHERE owner_id = :uid"), {"uid": user.id})
     await db.execute(text("DELETE FROM connections WHERE requester=:uid OR recipient=:uid"), {"uid": user.id})
     for table in ("social_profiles", "saved_items", "social_posts", "social_likes", "engagement_events",

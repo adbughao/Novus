@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "../api/client";
+import { Avatar, type AvatarConfig } from "./Avatar";
+import { AvatarBuilder } from "./AvatarBuilder";
 import { Blocks } from "./Blocks";
 import { Privacy } from "./Privacy";
 import { PushSettings, removePushSubscription } from "./PushSettings";
 
-interface User { username: string; email: string; role: string; verification_required?: boolean }
+interface User { username: string; email: string; role: string; verification_required?: boolean; avatar?: Partial<AvatarConfig> | null }
 
 export function Account({ onAdmin, onProfile }: { onAdmin?: () => void; onProfile?: () => void }) {
   const [user, setUser] = useState<User | null>(null);
@@ -69,9 +71,22 @@ export function Account({ onAdmin, onProfile }: { onAdmin?: () => void; onProfil
 
   return <section>
     <h2 style={{ color: "var(--cyan)" }}>Account</h2>
-    {user ? <><p>Signed in as {user.username}</p>
-      <button onClick={onProfile}>View my social profile</button>
-      {user.role === "admin" && <button onClick={onAdmin}>Open admin dashboard</button>}
+    {user ? <><div className="social-card stack" style={{ marginBottom: "1rem" }}>
+      <div className="post-heading">
+        <Avatar avatar={user.avatar} size={64} label={`${user.username}'s character`} />
+        <div><h3 style={{ margin: 0 }}>@{user.username}</h3><small>{user.role}</small></div>
+      </div>
+      <div className="actions">
+        <button className="primary" onClick={onProfile}>View my social profile</button>
+        {user.role === "admin" && <button onClick={onAdmin}>Open admin dashboard</button>}
+      </div>
+      <details>
+        <summary>Customize cyberpunk pixel character</summary>
+        <div style={{ marginTop: "0.75rem" }}>
+          <AvatarBuilder initial={user.avatar} onSaved={(av) => setUser({ ...user, avatar: av })} />
+        </div>
+      </details>
+    </div>
       <h3>Badges</h3>{badges.length ? badges.map((b) => <span key={b.code}>[{b.name}] </span>) : <p>No badges yet.</p>}
       <Blocks />
       <PushSettings />

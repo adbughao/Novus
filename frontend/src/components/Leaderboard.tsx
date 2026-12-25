@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "../api/client";
+import { Avatar, type AvatarConfig } from "./Avatar";
 
 interface Ranking { username: string; rank_points: number }
 export function Leaderboard() {
@@ -9,7 +10,7 @@ export function Leaderboard() {
   const [period, setPeriod] = useState("week");
   const [kind, setKind] = useState("all");
   const [trending, setTrending] = useState<{ enabled: boolean; items: { kind: string; id: number; title: string; score: number }[];
-    accounts: { username: string; score: number }[] } | null>(null);
+    accounts: { username: string; score: number; avatar?: Partial<AvatarConfig> | null }[] } | null>(null);
   useEffect(() => {
     apiRequest<typeof trending>(`/discovery/top?period=${period}`).then(setTrending)
       .catch(() => setStatus("Could not load trending items."));
@@ -40,8 +41,10 @@ export function Leaderboard() {
       <p>Ranked by recorded likes, reactions, saves and bookmarks in the selected period.</p>
       <ol>{trending?.items.filter((i) => kind === "all" || i.kind === kind).map((i) =>
         <li key={i.kind + i.id}>{i.title} · {i.kind} · {i.score}</li>)}</ol>
-      {(kind === "all" || kind === "accounts") && <><h3>Active contributors</h3><ol>
-        {trending?.accounts.map((a) => <li key={a.username}>{a.username} · {a.score} actions</li>)}</ol></>}
+      {(kind === "all" || kind === "accounts") && <><h3>Active contributors</h3><div className="stack" style={{ gap: "0.4rem" }}>
+        {trending?.accounts.map((a) => <div key={a.username} className="leader-account-btn">
+          <span className="leader-left"><Avatar avatar={a.avatar} size={28} /><span>@{a.username}</span></span>
+          <small>{a.score} actions</small></div>)}</div></>}
     </>}
     <h3>All-time student rank</h3>
     <label><input type="checkbox" checked={visible} onChange={(e) => void toggle(e.target.checked)} /> Show my username and points</label>
