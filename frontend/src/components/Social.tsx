@@ -29,7 +29,7 @@ export function SaveButton({ kind, id }: { kind: Kind; id: number }) {
       savedCache = null; window.dispatchEvent(new Event("novus-saved"));
     } catch { setStatus("Sign in to save this item."); }
   }
-  return <span className="save-action"><button onClick={() => void toggle}>{saved ? "Unsave" : "Save"}</button>
+  return <span className="save-action"><button onClick={() => void toggle()}>{saved ? "Unsave" : "Save"}</button>
     {status && <small role="status">{status}</small>}</span>;
 }
 

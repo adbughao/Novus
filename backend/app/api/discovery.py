@@ -6,6 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.matches import relevance
+from app.crawler.text import plain_summary
 from app.db import get_db
 from app.api.auth import current_user
 from app.models.core import User
@@ -33,7 +34,8 @@ async def public_candidates(db):
       SELECT 'post', p.id, left(p.body, 160), '/?profile=' || p.author_name, left(p.body, 500)
         FROM (SELECT p.*,u.username AS author_name FROM posts p JOIN channels c ON c.id = p.channel_id
               JOIN users u ON u.id = p.author_id
-              WHERE NOT c.is_private AND NOT p.is_anonymous AND u.deleted_at IS NULL AND NOT u.banned
+              WHERE NOT c.is_private AND NOT p.is_anonymous AND NOT u.is_bot
+                AND u.deleted_at IS NULL AND NOT u.banned
               ORDER BY p.id DESC LIMIT 200) p
       UNION ALL
       SELECT 'student_post', p.id, left(p.body, 160), '/?profile=' || p.author_name, left(p.body, 500)
@@ -70,7 +72,7 @@ async def random_discovery(db: AsyncSession = Depends(get_db)) -> dict:
             keyword = relevance(query, f"{c['title']} {c['summary'] or ''}")
             similarity = semantic.get((issue["id"], c["kind"], c["id"]))
             score = max(keyword, similarity or 0)
-            matches.append({**c, "score": round(score, 3),
+            matches.append({**c, "summary": plain_summary(c["summary"], 300), "score": round(score, 3),
                             "method": "semantic" if similarity and similarity > keyword else "keyword"})
         matches = sorted((m for m in matches if m["score"] >= 0.18),
                          key=lambda m: m["score"], reverse=True)[:5]
@@ -139,6 +141,18 @@ async def top(period: str = Query(default="week", pattern="^(day|week|month)$"),
 
 class LeaderboardSetting(BaseModel):
     enabled: bool
+
+
+@router.get("/proposals")
+async def public_proposals(limit: int = Query(default=5, ge=1, le=50),
+                           db: AsyncSession = Depends(get_db)) -> list[dict]:
+    rows = await db.execute(text("""
+      SELECT p.id, p.title, p.summary, p.feasibility_score, u.username
+      FROM proposals p JOIN users u ON u.id = p.user_id
+      WHERE p.visibility = 'public' AND u.deleted_at IS NULL AND NOT u.banned
+      ORDER BY p.created_at DESC, p.id DESC LIMIT :limit
+    """), {"limit": limit})
+    return [dict(r) for r in rows.mappings()]
 
 
 @router.get("/testimonials")

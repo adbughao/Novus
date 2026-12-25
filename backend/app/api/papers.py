@@ -52,7 +52,10 @@ async def list_papers(
     elif source is not None:
         stmt = stmt.where(Paper.source_id == source)
     if tag:
-        stmt = stmt.where(Paper.keywords.any(tag))
+        stmt = stmt.where(
+            text("EXISTS (SELECT 1 FROM unnest(papers.keywords) t WHERE lower(t) = lower(:tag))")
+            .bindparams(tag=tag.strip())
+        )
     if year:
         stmt = stmt.where(Paper.year == year)
     if q:

@@ -3,12 +3,14 @@ import { apiRequest } from "../api/client";
 
 interface Report { id: number; target_type: string; target_id: number; reason: string; status: string }
 interface Bot { user_id: string; username: string; paused: boolean }
-interface Source { id: number; name: string; enabled: boolean; last_status: string | null }
+interface Source { id: number; name: string; adapter?: string; enabled: boolean; last_status: string | null }
+interface Overview { issues: number; releases: number; papers: number; proposals: number; students: number; banned: number; open_reports: number; enabled_sources: number }
 
 export function Moderation() {
   const [reports, setReports] = useState<Report[]>([]);
   const [bots, setBots] = useState<Bot[]>([]);
   const [sources, setSources] = useState<Source[]>([]);
+  const [overview, setOverview] = useState<Overview | null>(null);
   const [error, setError] = useState("");
   const [users, setUsers] = useState<{ id: string; username: string; banned: boolean; role: string }[]>([]);
   const [feedback, setFeedback] = useState<{ id: number; category: string; body: string;
@@ -19,9 +21,10 @@ export function Moderation() {
   const [sourceKind, setSourceKind] = useState("issue");
   async function load() {
     try {
-      const [r, b, s] = await Promise.all([apiRequest<Report[]>("/admin/reports"),
-        apiRequest<Bot[]>("/admin/bots"), apiRequest<Source[]>("/admin/sources")]);
-      setReports(r); setBots(b); setSources(s); setError("");
+      const [r, b, s, ov] = await Promise.all([apiRequest<Report[]>("/admin/reports"),
+        apiRequest<Bot[]>("/admin/bots"), apiRequest<Source[]>("/admin/sources"),
+        apiRequest<Overview>("/admin/overview")]);
+      setReports(r); setBots(b); setSources(s); setOverview(ov); setError("");
       const [u, f, top] = await Promise.all([apiRequest<typeof users>("/admin/users"),
         apiRequest<typeof feedback>("/admin/feedback"), apiRequest<{ enabled: boolean }>("/discovery/top")]);
       setUsers(u); setFeedback(f); setEnabled(top.enabled);
@@ -58,6 +61,16 @@ export function Moderation() {
   return <section>
     <h2>Admin dashboard</h2>
     <p>Access is restricted to platform administrators.</p>
+    {overview && <article className="social-card actions" aria-label="Platform overview">
+      <span><strong>{overview.issues}</strong> issues</span>
+      <span><strong>{overview.releases}</strong> releases</span>
+      <span><strong>{overview.papers}</strong> papers</span>
+      <span><strong>{overview.proposals}</strong> proposals</span>
+      <span><strong>{overview.students}</strong> students</span>
+      <span><strong>{overview.banned}</strong> banned</span>
+      <span><strong>{overview.open_reports}</strong> open reports</span>
+      <span><strong>{overview.enabled_sources}</strong> active sources</span>
+    </article>}
     {error && <p role="alert">{error}</p>}
     <h3>Report queue</h3>
     {reports.map((r) => <article key={r.id}>
@@ -70,8 +83,14 @@ export function Moderation() {
       <button onClick={() => void toggle(b)}>{b.paused ? "Resume" : "Pause"}</button>{" "}
       <button onClick={() => void clearBot(b)}>Delete bot posts</button></p>)}
     <h3>Crawler sources</h3>
+    <p><small>If GitHub sources show 403 rate limit exceeded, add an optional GITHUB_TOKEN in .env.</small></p>
     {sources.map((s) => <p key={s.id}>{s.name} · {s.last_status ?? "Never synced"}{" "}
-      <button onClick={() => void toggleSource(s)}>{s.enabled ? "Disable" : "Enable"}</button></p>)}
+      <button onClick={() => void toggleSource(s)}>{s.enabled ? "Disable" : "Enable"}</button>{" "}
+      {s.adapter === "managed_rss" && <button onClick={() => {
+        if (!window.confirm(`Remove source ${s.name}?`)) return;
+        apiRequest(`/admin/sources/${s.id}`, { method: "DELETE" })
+          .then(() => void load()).catch(() => setError("Could not remove source."));
+      }}>Remove</button>}</p>)}
     <form className="stack social-card" onSubmit={(e) => {
       e.preventDefault();
       apiRequest("/admin/sources", { method: "POST", body: JSON.stringify({

@@ -14,6 +14,7 @@ export function Home({ onOpen, onProfile }: {
 }) {
   const [entries, setEntries] = useState<Partial<Record<Feed, Entry[]>>>({});
   const [posts, setPosts] = useState<Post[]>([]);
+  const [proposals, setProposals] = useState<{ id: number; title: string; username: string }[]>([]);
   const [testimonials, setTestimonials] = useState<{ id: number; body: string }[]>([]);
   const [top, setTop] = useState<Top | null>(null);
   const [period, setPeriod] = useState("week");
@@ -29,6 +30,7 @@ export function Home({ onOpen, onProfile }: {
       setEntries(next);
     });
     apiRequest<Post[]>("/social/posts").then((p) => { if (active) setPosts(p); }).catch(() => {});
+    apiRequest<typeof proposals>("/discovery/proposals?limit=5").then((p) => { if (active) setProposals(p); }).catch(() => {});
     apiRequest<typeof testimonials>("/discovery/testimonials").then((t) => { if (active) setTestimonials(t); }).catch(() => {});
     apiRequest<Top>(`/discovery/top?period=${period}`).then((t) => { if (active) setTop(t); }).catch(() => {});
     return () => { active = false; };
@@ -59,8 +61,16 @@ export function Home({ onOpen, onProfile }: {
     <aside className="home-side stack" aria-label="Feed previews">
       {feeds.map((feed) => <article className="social-card stack" key={feed}>
         <div className="section-heading"><h3>{feed}</h3><button className="text-button" onClick={() => onOpen(feed)}>View all</button></div>
-        {entries[feed]?.map((e) => <button className="preview-link" key={e.id} onClick={() => onOpen(feed)}>{e.title || "Untitled"}</button>)}
+        {entries[feed]?.map((e) => feed === "issues"
+          ? <a className="preview-link" key={e.id} href={`/?issue=${e.id}`}>{e.title || "Untitled"}</a>
+          : <button className="preview-link" key={e.id} onClick={() => onOpen(feed)}>{e.title || "Untitled"}</button>)}
       </article>)}
+      <article className="social-card stack">
+        <div className="section-heading"><h3>Proposals</h3><button className="text-button" onClick={() => onOpen("proposal")}>Generate</button></div>
+        {proposals.length
+          ? proposals.map((p) => <a className="preview-link" key={p.id} href={`/?publicProposal=${p.id}`}>{p.title} <small>· {p.username}</small></a>)
+          : <p>No public proposals shared yet.</p>}
+      </article>
       <article className="social-card"><h3>Community</h3><p>Explore channels and student profiles.</p>
         <button onClick={() => onOpen("channels")}>Open channels</button></article>
       {!!testimonials.length && <article className="social-card"><h3>Student feedback</h3>

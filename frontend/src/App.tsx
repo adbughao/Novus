@@ -30,6 +30,13 @@ export function App() {
   }, []);
   const [proposalTitle, setProposalTitle] = useState("");
   const [proposalIssueId, setProposalIssueId] = useState<number | undefined>();
+  const [publicProposal, setPublicProposal] = useState<{ id: number; title: string; summary: string | null } | null>(null);
+  useEffect(() => {
+    const pid = Number(new URLSearchParams(window.location.search).get("publicProposal"));
+    if (!pid) return;
+    apiRequest<{ id: number; title: string; summary: string | null }>(`/proposals/public/${pid}`)
+      .then(setPublicProposal).catch(() => {});
+  }, []);
   const [profileName, setProfileName] = useState<string | undefined>(() => new URLSearchParams(window.location.search).get("profile") || undefined);
   const [role, setRole] = useState("");
   const [mobileMenu, setMobileMenu] = useState(false);
@@ -40,7 +47,7 @@ export function App() {
   }, []);
   const [tab, setTab] = useState<Tab>(() => {
     const params = new URLSearchParams(window.location.search);
-    return params.has("issue") ? "issues" : params.has("profile") ? "profile" : params.get("tab") === "squads" ? "squads" : "home";
+    return params.has("issue") ? "issues" : params.has("profile") ? "profile" : params.has("publicProposal") ? "proposal" : params.get("tab") === "squads" ? "squads" : "home";
   });
   const [reduceMotion, setReduceMotion] = useReduceMotion();
   const [light, setLight] = useState(() => localStorage.getItem("novus_theme") === "light");
@@ -124,8 +131,16 @@ export function App() {
           }} />
         )}
 
-        {tab === "proposal" && <ProposalForm initialTitle={proposalTitle} issueId={proposalIssueId}
-          aiProvider={aiProvider} aiModel={aiModel} aiKey={aiKey} />}
+        {tab === "proposal" && <>
+          {publicProposal && <article className="social-card stack" style={{ marginBottom: "1rem" }}>
+            <span className="eyebrow">SHARED PROPOSAL</span>
+            <h3>{publicProposal.title}</h3>
+            <p>{publicProposal.summary}</p>
+            <button onClick={() => setPublicProposal(null)}>Close preview</button>
+          </article>}
+          <ProposalForm key={`${proposalIssueId ?? "custom"}-${proposalTitle}`} initialTitle={proposalTitle} issueId={proposalIssueId}
+            aiProvider={aiProvider} aiModel={aiModel} aiKey={aiKey} />
+        </>}
 
         {tab === "squads" && <Squads />}
         {tab === "leaderboard" && <Leaderboard />}

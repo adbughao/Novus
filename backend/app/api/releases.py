@@ -40,7 +40,10 @@ async def list_releases(
     elif source is not None:
         stmt = stmt.where(Release.source_id == source)
     if tag:
-        stmt = stmt.where(Release.tags.any(tag))
+        stmt = stmt.where(
+            text("EXISTS (SELECT 1 FROM unnest(releases.tags) t WHERE lower(t) = lower(:tag))")
+            .bindparams(tag=tag.strip())
+        )
     if year:
         stmt = stmt.where(extract("year", Release.published_at) == year)
     if domain:

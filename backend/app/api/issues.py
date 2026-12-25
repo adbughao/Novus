@@ -111,7 +111,10 @@ async def list_issues(
     elif source is not None:
         stmt = stmt.where(text("EXISTS (SELECT 1 FROM issue_sources s WHERE s.issue_id = issues.id AND s.source_id = :source)").bindparams(source=source))
     if tag:
-        stmt = stmt.where(Issue.tags.any(tag))
+        stmt = stmt.where(
+            text("EXISTS (SELECT 1 FROM unnest(issues.tags) t WHERE lower(t) = lower(:tag))")
+            .bindparams(tag=tag.strip())
+        )
     if domain:
         stmt = stmt.where(Issue.domain == domain)
     if status:

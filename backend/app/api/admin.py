@@ -168,6 +168,42 @@ async def create_institution(body: InstitutionIn, user: User = Depends(current_u
     return {"id": iid, "name": body.name.strip(), "email_domain": domain}
 
 
+@router.get("/overview")
+async def overview(user: User = Depends(current_user),
+                   db: AsyncSession = Depends(get_db)) -> dict:
+    if user.role != "admin":
+        raise HTTPException(403, "Admin required")
+    row = (await db.execute(text("""
+      SELECT
+        (SELECT count(*) FROM issues WHERE visibility='public') AS issues,
+        (SELECT count(*) FROM releases) AS releases,
+        (SELECT count(*) FROM papers WHERE access_level='public') AS papers,
+        (SELECT count(*) FROM proposals) AS proposals,
+        (SELECT count(*) FROM users WHERE role='student' AND NOT is_bot AND deleted_at IS NULL) AS students,
+        (SELECT count(*) FROM users WHERE banned AND deleted_at IS NULL) AS banned,
+        (SELECT count(*) FROM reports WHERE status='open') AS open_reports,
+        (SELECT count(*) FROM sources WHERE enabled) AS enabled_sources
+    """))).mappings().one()
+    return dict(row)
+
+
+@router.delete("/sources/{source_id}")
+async def delete_source(source_id: int, user: User = Depends(current_user),
+                        db: AsyncSession = Depends(get_db)) -> dict[str, bool]:
+    if user.role != "admin":
+        raise HTTPException(403, "Admin required")
+    found = await db.scalar(text("""
+      DELETE FROM sources WHERE id = :id AND adapter = 'managed_rss' RETURNING id
+    """), {"id": source_id})
+    if found is None:
+        raise HTTPException(404, "Managed source not found (built-in sources can be disabled)")
+    await db.execute(text("""
+      INSERT INTO audit_log(actor_id, action, target) VALUES (:uid, 'source_delete', :target)
+    """), {"uid": user.id, "target": str(source_id)})
+    await db.commit()
+    return {"ok": True}
+
+
 @router.get("/sources")
 async def list_sources(user: User = Depends(current_user),
                        db: AsyncSession = Depends(get_db)) -> list[dict]:

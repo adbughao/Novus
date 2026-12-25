@@ -55,7 +55,7 @@ export function Explore({ feed, onPropose, ai, initialIssueId }: {
     if (/^(19|20|21)\d{2}$/.test(year) && feed !== "issues") params.set("year", year);
     if (source) params.set("source", source);
     if (search) params.set("q", search);
-    if (domain && feed === "issues") params.set("domain", domain);
+    if (domain && (feed === "issues" || feed === "releases")) params.set("domain", domain);
     if (feed === "issues") Object.entries(applied).forEach(([key, value]) => { if (value) params.set(key, value); });
     if (feed === "papers") params.set("origin", origin);
     apiRequest<(IssueItem | ReleaseItem | PaperItem)[]>(`/${feed}?${params}`)
@@ -93,12 +93,12 @@ export function Explore({ feed, onPropose, ai, initialIssueId }: {
     <section>
       <h2 style={{ color: "var(--cyan)", textTransform: "capitalize" }}>{feed}</h2>
       {feed === "issues" && <SubmitIssue onCreated={(issue) => setItems((old) => [issue, ...old])} />}
-      {feed === "issues" && <label>Domain <select value={domain} onChange={(e) => setDomain(e.target.value)}>
+      {(feed === "issues" || feed === "releases") && <label>Domain <select value={domain} onChange={(e) => { setDomain(e.target.value); setPage(0); }}>
         <option value="">All</option><option value="software">Software</option>
         <option value="hardware">Hardware</option><option value="both">Both</option>
       </select></label>}
       {feed === "issues" && <details><summary>Project filters</summary>
-        <form onSubmit={(e) => { e.preventDefault(); setApplied({ ...filters }); }}>
+        <form onSubmit={(e) => { e.preventDefault(); setApplied({ ...filters }); setPage(0); }}>
           {([
             ["field", "Field", undefined, undefined], ["course", "Course", undefined, undefined],
             ["sdg", "SDG number", 1, 17], ["difficulty", "Maximum difficulty", 1, 5],
@@ -110,11 +110,11 @@ export function Explore({ feed, onPropose, ai, initialIssueId }: {
           <button>Apply filters</button>{" "}
           <button type="button" onClick={() => {
             const empty = { field: "", course: "", sdg: "", difficulty: "", max_weeks: "", max_budget: "" };
-            setFilters(empty); setApplied(empty);
+            setFilters(empty); setApplied(empty); setPage(0);
           }}>Clear</button>
         </form>
       </details>}
-      {feed === "papers" && <label>Origin <select value={origin} onChange={(e) => setOrigin(e.target.value)}>
+      {feed === "papers" && <label>Origin <select value={origin} onChange={(e) => { setOrigin(e.target.value); setPage(0); }}>
         <option value="outside">Outside university</option><option value="campus">Campus</option>
       </select></label>}
       <label>Source <select value={source} onChange={(e) => { setSource(e.target.value); setPage(0); }}>
@@ -133,7 +133,7 @@ export function Explore({ feed, onPropose, ai, initialIssueId }: {
         <input aria-label={`Search ${feed}`} placeholder={`$ search ${feed}_`}
           value={query} onChange={(e) => setQuery(e.target.value)} />
         <button type="submit">Search</button>
-        <button type="button" onClick={() => { setPage(hasNext ? page + 1 : 0); setRevision((v) => v + 1); }}>Refresh feed</button>
+        <button type="button" onClick={() => { setPage(0); setRevision((v) => v + 1); }}>Refresh feed</button>
       </form>
       {loading && <p role="status">Loading…</p>}
       {error && <p role="alert">{error} <button onClick={() => setRevision((v) => v + 1)}>Retry</button></p>}
