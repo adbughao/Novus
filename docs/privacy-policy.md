@@ -13,6 +13,12 @@
 - **Anonymous posting**: your identity is hidden from other users, **never from admins**, so moderation and abuse investigations remain possible.
 - **Invisible mode**: your avatar and presence are hidden from other users, lab owners, and channel moderators. Only admins may inspect short-lived presence audit logs for abuse cases.
 
+## Social profiles
+- Saved items are private unless you opt to show publicly accessible saved items.
+- Posts can be public, limited to accepted connections, or private. You can edit the audience or delete a post.
+- Public engagement can contribute to aggregated rankings. Account rankings are opt-in.
+- Feedback is private unless you explicitly consent to anonymous testimonial publication and an administrator approves it.
+
 ## Bring-Your-Own-Key (BYOK) AI
 - Student API keys are kept only for the current browser session (`sessionStorage`) and sent per request via the `X-AI-Key` header.
 - The server never stores or logs API keys (enforced by `SecretMaskingFilter`).

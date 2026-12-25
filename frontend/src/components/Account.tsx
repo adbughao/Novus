@@ -6,7 +6,7 @@ import { PushSettings, removePushSubscription } from "./PushSettings";
 
 interface User { username: string; email: string; role: string; verification_required?: boolean }
 
-export function Account() {
+export function Account({ onAdmin, onProfile }: { onAdmin?: () => void; onProfile?: () => void }) {
   const [user, setUser] = useState<User | null>(null);
   const [register, setRegister] = useState(false);
   const [email, setEmail] = useState("");
@@ -40,7 +40,7 @@ export function Account() {
       if (u.verification_required) {
         setNotice("Check your school email for the verification link, then sign in.");
         setRegister(false);
-      } else setUser(u);
+      } else { setUser(u); window.dispatchEvent(new Event("novus-session")); }
       setPassword("");
     } catch {
       setError("Sign-in failed. Check your details. Registration may require a school email.");
@@ -60,6 +60,7 @@ export function Account() {
       await removePushSubscription().catch(() => {});
       await apiRequest("/auth/logout", { method: "POST" });
       setUser(null);
+      window.dispatchEvent(new Event("novus-session"));
       setError("");
     } catch {
       setError("Could not sign out. Try again.");
@@ -69,6 +70,8 @@ export function Account() {
   return <section>
     <h2 style={{ color: "var(--cyan)" }}>Account</h2>
     {user ? <><p>Signed in as {user.username}</p>
+      <button onClick={onProfile}>View my social profile</button>
+      {user.role === "admin" && <button onClick={onAdmin}>Open admin dashboard</button>}
       <h3>Badges</h3>{badges.length ? badges.map((b) => <span key={b.code}>[{b.name}] </span>) : <p>No badges yet.</p>}
       <Blocks />
       <PushSettings />
@@ -81,6 +84,7 @@ export function Account() {
         <label>Email<input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label>Password<input type="password" autoComplete={register ? "new-password" : "current-password"} required
           value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+        {register && <p>Review the <a href="/privacy.html" target="_blank" rel="noreferrer">privacy policy</a> before creating an account.</p>}
         <button>{register ? "Create account" : "Sign in"}</button>
         <button type="button" onClick={() => { setRegister(!register); setError(""); }}>
           {register ? "Have an account? Sign in" : "Create an account"}

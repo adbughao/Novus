@@ -88,7 +88,7 @@ async def current_user(request: Request, db: AsyncSession = Depends(get_db)) -> 
 
     result = await db.execute(select(User).where(User.id == user_id, User.deleted_at.is_(None)))
     user = result.scalar_one_or_none()
-    if not user:
+    if not user or user.banned:
         raise HTTPException(status_code=401, detail="User not found")
     return user
 
@@ -151,7 +151,7 @@ async def login(body: LoginIn, response: Response, db: AsyncSession = Depends(ge
     await enforce_limit("login", str(body.email), 10, 300)
     result = await db.execute(select(User).where(User.email == body.email, User.deleted_at.is_(None)))
     user = result.scalar_one_or_none()
-    if not user:
+    if not user or user.banned:
         raise HTTPException(status_code=401, detail="Invalid credentials")
     if user.is_bot or (settings.require_school_email and not user.email_verified):
         raise HTTPException(status_code=403, detail="Email verification required")

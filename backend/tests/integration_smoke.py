@@ -53,6 +53,22 @@ async def main() -> None:
         first = await post(visitor, f"/issues/{issue['id']}/me-too", {})
         second = await post(visitor, f"/issues/{issue['id']}/me-too", {})
         assert first["report_count"] == second["report_count"]
+        await post(owner, f"/social/saved/issues/{issue['id']}", {})
+        assert (await owner.get("/social/saved")).json()[0]["item_id"] == issue["id"]
+        private = await post(owner, "/social/posts", {"body": "Private draft", "audience": "private"})
+        public_post = await post(owner, "/social/posts", {"body": "Public student update", "audience": "public"})
+        assert all(p["id"] != private["id"] for p in (await visitor.get("/social/posts")).json())
+        await post(visitor, f"/social/posts/{public_post['id']}/like", {})
+        await post(owner, f"/social/connections/visitor-{suffix}", {})
+        await post(visitor, f"/social/connections/owner-{suffix}/accept", {})
+        await post(owner, "/social/posts", {"body": "Connections only", "audience": "connections"})
+        assert any(p["body"] == "Connections only" for p in (await visitor.get("/social/posts")).json())
+        assert (await owner.patch(f"/social/posts/{public_post['id']}",
+                                  json={"body": "Edited update", "audience": "private"})).is_success
+        assert all(p["id"] != public_post["id"] for p in (await visitor.get("/social/posts")).json())
+        assert (await owner.delete(f"/social/posts/{private['id']}")).is_success
+        assert (await owner.get("/discovery/top?period=day")).is_success
+        assert (await owner.get("/discovery/random")).is_success
         proposal_input = {"issue_title": issue["title"], "constraints": {"skills": ["Python"]}}
         generated = await post(owner, "/proposals/generate", proposal_input)
         await post(owner, "/proposals", {**proposal_input, "result": generated})

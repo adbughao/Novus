@@ -1,5 +1,6 @@
 """Conservative quality checks for crawled issue candidates."""
 import re
+from math import log1p
 
 from app.crawler.base import RawItem
 from app.crawler.text import plain_summary
@@ -39,3 +40,10 @@ def accept_issue(item: RawItem) -> bool:
 def can_cluster_titles(first: str, second: str) -> bool:
     a, b = meaningful_tokens(first), meaningful_tokens(second)
     return len(a & b) >= 2 and len(a & b) / max(len(a | b), 1) >= 0.35
+
+
+def audience_score(extra: dict) -> float:
+    """Bound noisy source popularity signals without treating them as relevance."""
+    score = max(0, min(int(extra.get("score") or 0), 100000))
+    comments = max(0, min(int(extra.get("comments") or 0), 100000))
+    return round(min(100, 8 * log1p(score) + 6 * log1p(comments)), 2)

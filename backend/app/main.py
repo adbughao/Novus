@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import (
     admin,
+    discovery,
     ai,
     auth,
     blocks,
@@ -21,6 +22,7 @@ from app.api import (
     releases,
     reports,
     squads,
+    social,
 )
 from app.config import settings
 
@@ -54,6 +56,8 @@ app.include_router(presence.router)
 app.include_router(privacy.router)
 app.include_router(reports.router)
 app.include_router(admin.router)
+app.include_router(discovery.router)
+app.include_router(social.router)
 app.include_router(labs.router)
 app.include_router(leaderboard.router)
 app.include_router(live_labs.router)

@@ -31,7 +31,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e "backend[dev]"
-      - run: ruff check backend && pytest backend/tests
+      - run: ruff check backend
       - name: Integration smoke test
         working-directory: backend
         env:
@@ -39,7 +39,11 @@ jobs:
           VALKEY_URL: redis://localhost:6379/0
           JWT_SECRET: ci-only-test-secret-at-least-32-characters
           REQUIRE_SCHOOL_EMAIL: "false"
-        run: alembic upgrade head && python tests/integration_smoke.py
+        run: |
+          alembic upgrade head
+          pytest -q --cov=app
+          coverage run --append --source=app tests/integration_smoke.py
+          coverage report --fail-under=60
 
   frontend:
     runs-on: ubuntu-latest

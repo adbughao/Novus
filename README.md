@@ -36,6 +36,57 @@ docker compose up --build
 ```
 Open `http://localhost` (API docs at `http://localhost/api/docs`).
 
+## Plan coverage
+
+See [the plan review](docs/plan-review.md) for implemented features, remaining
+verification and a five-minute demo script. The [evaluation worksheet](docs/evaluation-template.md)
+is ready for real participants.
+
+## Discovery and social features
+
+Open Discover for a one-click random Issue with related indexed releases,
+papers, public proposals and public posts. Matching uses keyword similarity
+and available local semantic scores. It needs no paid AI key. Scores are
+heuristics and do not establish that a solution works. Proposal generation
+uses the selected Issue and indexed matches where available, or searches the
+index from the entered title. Optional BYOK AI runs only when selected.
+The similar-project check queries GitHub when explicitly requested.
+
+Feeds support keyword, source, tag, time and relevance filters, numbered
+pages and refresh. Crawled records are retained in the database; the monthly
+archive shows up to 50 Issues by report count. Source audience scores use
+available votes and comments with a bounded logarithmic scale. Sources without
+such signals fall back to date and other ranking signals.
+
+Students can manage their public profile, connections, saved items, posts and
+audience in Profile. Saved items are private by default. Public submissions
+and testimonials require explicit publication or consent. Trending counts
+recorded engagement after the social migration and ranks up to 50 items per
+category for the selected time window. Students opt into account rankings.
+
+Administrators use the same app through Account → Open admin dashboard.
+The server checks the admin role for account actions, source management,
+testimonial review and leaderboard controls. To bootstrap the first trusted
+administrator, an operator with database access can promote an existing account
+in PostgreSQL after verifying its identity. Do not expose database access
+publicly. New RSS sources are picked up by the worker within a minute.
+The [captioned demo](docs/novus-demo.webm) shows the local browsing and proposal flow.
+
+## Deployment and backups
+
+For a public domain, set `NOVUS_SITE_ADDRESS` to the domain in `.env`, set
+`PUBLIC_BASE_URL` to its HTTPS origin and enable secure cookies. Point DNS at
+the server and allow inbound ports 80 and 443 for Caddy certificate issuance.
+Use strong secrets and review the privacy policy before opening access.
+Back up the database regularly and test restoration in a separate database.
+For a binary-safe backup from PowerShell, use `docker compose exec db pg_dump -U app -Fc -f /tmp/novus-backup.dump novus`,
+then `docker compose cp db:/tmp/novus-backup.dump ./novus-backup.dump`.
+Keep backups outside Git and protect them as sensitive data.
+
+The optional Reddit adapter requires approved Reddit Data API access. Set
+`FEATURE_REDDIT=true`, configure the client ID, secret and a descriptive
+`REDDIT_USER_AGENT`, and enable the desired source in `config/sources.yaml`.
+
 ## Project Structure
 - `backend/` — FastAPI app, crawler adapters, matching pipeline, BYOK LLM providers, Alembic migrations, and tests.
 - `frontend/` — React + Vite + TypeScript PWA.

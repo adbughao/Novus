@@ -2,6 +2,9 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from urllib.parse import urlsplit
+import ipaddress
+import socket
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +22,112 @@ class BotStatusOut(BaseModel):
 
 class SourceUpdate(BaseModel):
     enabled: bool
+
+
+class NewSource(BaseModel):
+    name: str = Field(min_length=3, max_length=80, pattern=r"^[a-z0-9_]+$")
+    url: str = Field(max_length=500)
+    kind: str = Field(pattern="^(issue|release|paper)$")
+
+
+def public_https_url(url: str) -> bool:
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.port not in (None, 443):
+            return False
+        addresses = socket.getaddrinfo(parsed.hostname, 443, type=socket.SOCK_STREAM)
+        return bool(addresses) and all(ipaddress.ip_address(a[4][0]).is_global for a in addresses)
+    except (ValueError, OSError):
+        return False
+
+
+@router.get("/users")
+async def users(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    if user.role != "admin":
+        raise HTTPException(403, "Admin required")
+    rows = await db.execute(text("""SELECT id,username,role,banned FROM users
+      WHERE deleted_at IS NULL AND NOT is_bot ORDER BY created_at DESC LIMIT 200"""))
+    return [dict(r) for r in rows.mappings()]
+
+
+@router.patch("/users/{uid}")
+async def ban_user(uid: uuid.UUID, body: SourceUpdate, user: User = Depends(current_user),
+                   db: AsyncSession = Depends(get_db)):
+    if user.role != "admin" or uid == user.id:
+        raise HTTPException(403, "Admin required")
+    found = await db.scalar(text("""UPDATE users SET banned=:banned WHERE id=:id AND role='student'
+      AND NOT is_bot RETURNING id"""), {"banned": not body.enabled, "id": uid})
+    if not found:
+        raise HTTPException(404, "Student not found")
+    await db.execute(text("INSERT INTO audit_log(actor_id,action,target) VALUES (:uid,'account_ban',:target)"),
+                     {"uid": user.id, "target": str(uid) + (":unban" if body.enabled else ":ban")})
+    await db.commit()
+    return {"ok": True}
+
+
+@router.delete("/users/{uid}")
+async def remove_user(uid: uuid.UUID, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    if user.role != "admin" or uid == user.id:
+        raise HTTPException(403, "Admin required")
+    found = await db.scalar(text("""UPDATE users SET banned=true, deleted_at=now(),
+      email=:email, username=:name, password_hash='disabled', email_verified=false, institution_id=NULL
+      WHERE id=:id AND role='student' AND NOT is_bot AND deleted_at IS NULL RETURNING id"""),
+      {"id": uid, "email": f"deleted-{uid}@invalid.local", "name": f"deleted-{uid.hex}"})
+    if not found:
+        raise HTTPException(404, "Student not found")
+    for table in ("social_profiles", "saved_items", "social_posts", "social_likes", "engagement_events",
+                  "user_settings", "push_subscriptions", "push_outbox"):
+        await db.execute(text(f"DELETE FROM {table} WHERE user_id=:id" if table != "social_posts"
+                              else "DELETE FROM social_posts WHERE author_id=:id"), {"id": uid})
+    await db.execute(text("DELETE FROM connections WHERE requester=:id OR recipient=:id"), {"id": uid})
+    await db.execute(text("INSERT INTO audit_log(actor_id,action,target) VALUES (:uid,'account_remove',:target)"),
+                     {"uid": user.id, "target": str(uid)})
+    await db.commit()
+    return {"ok": True}
+
+
+@router.post("/sources", status_code=201)
+async def add_source(body: NewSource, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    import json
+    if user.role != "admin":
+        raise HTTPException(403, "Admin required")
+    if not public_https_url(body.url):
+        raise HTTPException(400, "Public HTTPS feed required")
+    found = await db.scalar(text("SELECT id FROM sources WHERE name=:name"), {"name": body.name})
+    if found:
+        raise HTTPException(409, "Source name exists")
+    sid = await db.scalar(text("""INSERT INTO sources(kind,adapter,name,enabled,config)
+      VALUES (:kind,'managed_rss',:name,true,CAST(:config AS jsonb)) RETURNING id"""),
+      {"kind": body.kind, "name": body.name, "config": json.dumps({"url": body.url})})
+    await db.execute(text("INSERT INTO audit_log(actor_id,action,target) VALUES (:uid,'source_add',:target)"),
+                     {"uid": user.id, "target": str(sid)})
+    await db.commit()
+    return {"id": sid}
+
+
+@router.get("/feedback")
+async def feedback_queue(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    if user.role != "admin":
+        raise HTTPException(403, "Admin required")
+    rows = await db.execute(text("""SELECT id,category,body,status,created_at,testimonial_consent,
+      testimonial_approved FROM feedback ORDER BY id DESC LIMIT 100"""))
+    return [dict(r) for r in rows.mappings()]
+
+
+@router.patch("/feedback/{fid}/testimonial")
+async def approve_testimonial(fid: int, body: SourceUpdate, user: User = Depends(current_user),
+                              db: AsyncSession = Depends(get_db)):
+    if user.role != "admin":
+        raise HTTPException(403, "Admin required")
+    found = await db.scalar(text("""UPDATE feedback SET testimonial_approved=:v
+      WHERE id=:id AND testimonial_consent AND category='feedback' RETURNING id"""),
+      {"v": body.enabled, "id": fid})
+    if not found:
+        raise HTTPException(404, "Consenting feedback not found")
+    await db.execute(text("INSERT INTO audit_log(actor_id,action,target) VALUES (:uid,'testimonial_review',:target)"),
+                     {"uid": user.id, "target": str(fid)})
+    await db.commit()
+    return {"ok": True}
 
 
 class InstitutionIn(BaseModel):

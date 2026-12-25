@@ -7,7 +7,7 @@ from sqlalchemy import or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
-from app.api.auth import current_user
+from app.api.auth import current_user, optional_user
 from app.models.core import Issue, User
 from app.moderation.filters import contains_profanity
 from app.moderation.rate_limit import enforce_limit
@@ -22,6 +22,7 @@ class IssueCreateIn(BaseModel):
     domain: str = Field(default="software", pattern="^(software|hardware|both)$")
     tags: list[str] = Field(default_factory=list)
     is_anonymous: bool = False
+    visibility: str = Field(default="public", pattern="^(public|unlisted|private)$")
     source_url: HttpUrl | None = None
     field: list[str] = Field(default_factory=list, max_length=10)
     course: str | None = Field(default=None, max_length=100)
@@ -98,9 +99,19 @@ async def list_issues(
     max_weeks: int | None = Query(default=None, ge=1, le=104),
     max_budget: int | None = Query(default=None, ge=0),
     limit: int = Query(default=25, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    source: int | None = None,
+    tag: str | None = None,
+    sort: str = Query(default="relevant", pattern="^(relevant|recent)$"),
     db: AsyncSession = Depends(get_db),
 ) -> list[IssueOut]:
     stmt = select(Issue).where(Issue.visibility == "public")
+    if source == 0:
+        stmt = stmt.where(Issue.author_id.is_not(None))
+    elif source is not None:
+        stmt = stmt.where(text("EXISTS (SELECT 1 FROM issue_sources s WHERE s.issue_id = issues.id AND s.source_id = :source)").bindparams(source=source))
+    if tag:
+        stmt = stmt.where(Issue.tags.any(tag))
     if domain:
         stmt = stmt.where(Issue.domain == domain)
     if status:
@@ -119,8 +130,9 @@ async def list_issues(
         stmt = stmt.where(Issue.est_budget_php <= max_budget)
     if q:
         pattern = f"%{q.strip()}%"
-        stmt = stmt.where(or_(Issue.title.ilike(pattern), Issue.pain_point.ilike(pattern)))
-    stmt = stmt.order_by(Issue.report_count.desc(), Issue.id.desc()).limit(limit)
+        stmt = stmt.where(or_(Issue.title.ilike(pattern), Issue.pain_point.ilike(pattern), Issue.body.ilike(pattern)))
+    stmt = stmt.order_by(*([text("issues.audience_score DESC"), Issue.report_count.desc()] if sort == "relevant" else []),
+                         Issue.last_seen.desc().nulls_last(), Issue.id.desc()).offset(offset).limit(limit)
 
     result = await db.execute(stmt)
     issues = result.scalars().all()
@@ -129,15 +141,34 @@ async def list_issues(
 
 
 @router.get("/{issue_id}", response_model=IssueOut)
-async def get_issue(issue_id: int, db: AsyncSession = Depends(get_db)) -> IssueOut:
+async def get_issue(issue_id: int, user: User | None = Depends(optional_user),
+                    db: AsyncSession = Depends(get_db)) -> IssueOut:
+    allowed = Issue.visibility.in_(["public", "unlisted"])
+    if user:
+        allowed = or_(allowed, Issue.author_id == user.id)
     result = await db.execute(
-        select(Issue).where(Issue.id == issue_id, Issue.visibility == "public")
+        select(Issue).where(Issue.id == issue_id, allowed)
     )
     issue = result.scalar_one_or_none()
     if not issue:
         raise HTTPException(status_code=404, detail="Issue not found")
     sources = await issue_sources(db, [issue.id])
     return _to_out(issue, sources.get(issue.id))
+
+
+class IssueAudience(BaseModel):
+    visibility: str = Field(pattern="^(public|unlisted|private)$")
+
+
+@router.patch("/{issue_id}/visibility")
+async def change_issue_visibility(issue_id: int, body: IssueAudience, user: User = Depends(current_user),
+                                  db: AsyncSession = Depends(get_db)):
+    found = await db.scalar(update(Issue).where(Issue.id == issue_id, Issue.author_id == user.id)
+                            .values(visibility=body.visibility).returning(Issue.id))
+    if not found:
+        raise HTTPException(404, "Issue not found")
+    await db.commit()
+    return {"ok": True}
 
 
 @router.post("", response_model=IssueOut, status_code=201)
@@ -171,7 +202,7 @@ async def create_issue(
         tags=body.tags,
         is_anonymous=body.is_anonymous,
         author_id=user.id,
-        visibility="public",
+        visibility=body.visibility,
         report_count=1,
         first_seen=now,
         last_seen=now,

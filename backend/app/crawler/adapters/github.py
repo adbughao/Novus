@@ -58,6 +58,7 @@ class GitHubIssuesAdapter(SourceAdapter):
                             url=release["html_url"],
                             published_at=datetime.fromisoformat(date.replace("Z", "+00:00")) if date else None,
                             tags=["github", repo],
+                            extra={"score": (release.get("reactions") or {}).get("total_count", 0)},
                         ))
                 return items
             if self.repos:
@@ -98,5 +99,6 @@ class GitHubIssuesAdapter(SourceAdapter):
             published_at=published,
             authors=[issue["user"]["login"]] if issue.get("user", {}).get("login") else [],
             tags=labels,
-            extra={"comments": issue.get("comments", 0)},
+            extra={"comments": issue.get("comments", 0),
+                   "score": (issue.get("reactions") or {}).get("total_count", 0)},
         )

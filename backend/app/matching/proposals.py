@@ -19,10 +19,11 @@ class ProposalResult(BaseModel):
     parts_or_tools: list[str]
     weekly_plan: list[str]
     risks: list[str]
-    difficulty: int
+    difficulty: int = Field(ge=1, le=5)
     fits_constraints: bool
-    feasibility_score: float
+    feasibility_score: float = Field(ge=0, le=1)
     generated_by: str
+    related_sources: list[dict] = Field(default_factory=list)
 
 
 def compute_feasibility_score(

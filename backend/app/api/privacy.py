@@ -40,6 +40,11 @@ async def export_data(user: User = Depends(current_user), db: AsyncSession = Dep
         "presence_log": "SELECT place_type, place_id, was_invisible, entered_at FROM presence_log WHERE user_id = :uid",
         "reports": "SELECT target_type, target_id, reason, status, created_at FROM reports WHERE reporter_id = :uid",
         "proposals": "SELECT id, title, summary FROM proposals WHERE user_id = :uid",
+        "social_profile": "SELECT bio,show_saved FROM social_profiles WHERE user_id=:uid",
+        "social_posts": "SELECT id,body,audience,created_at FROM social_posts WHERE author_id=:uid",
+        "saved_items": "SELECT kind,item_id,created_at FROM saved_items WHERE user_id=:uid",
+        "connections": "SELECT requester,recipient,status FROM connections WHERE requester=:uid OR recipient=:uid",
+        "feedback": "SELECT category,body,testimonial_consent FROM feedback WHERE user_id=:uid",
     }
     for key, query in queries.items():
         data[key] = [dict(row) for row in (await db.execute(text(query), {"uid": user.id})).mappings()]
@@ -75,10 +80,13 @@ async def delete_account(body: DeleteIn, response: Response, user: User = Depend
     user.email_verified = False
     user.institution_id = None
     await db.execute(text("DELETE FROM squads WHERE owner_id = :uid"), {"uid": user.id})
-    for table in ("user_settings", "labs", "lab_invites", "user_blocks", "lab_blocks",
+    await db.execute(text("DELETE FROM connections WHERE requester=:uid OR recipient=:uid"), {"uid": user.id})
+    for table in ("social_profiles", "saved_items", "social_posts", "social_likes", "engagement_events",
+                  "user_settings", "labs", "lab_invites", "user_blocks", "lab_blocks",
                   "channel_members", "squad_members", "squad_invites", "user_badges",
                   "push_subscriptions", "push_outbox", "lab_visit_daily"):
         conditions = {
+            "social_posts": "author_id = :uid",
             "lab_invites": "owner_id = :uid OR visitor_id = :uid",
             "user_blocks": "blocker_id = :uid OR blocked_id = :uid",
             "lab_blocks": "lab_user_id = :uid OR blocked_user_id = :uid",

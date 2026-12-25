@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     core_api_key: str | None = None
     reddit_client_id: str | None = None
     reddit_secret: str | None = None
+    reddit_user_agent: str = "Novus/0.1"
 
     feature_reddit: bool = False
     feature_campus_tab: bool = True

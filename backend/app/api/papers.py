@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -31,6 +31,11 @@ async def list_papers(
     origin: str = Query(default="outside", pattern="^(outside|campus)$"),
     q: str | None = None,
     limit: int = Query(default=25, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    source: int | None = None,
+    tag: str | None = None,
+    year: int | None = Query(default=None, ge=1900, le=2100),
+    sort: str = Query(default="relevant", pattern="^(relevant|recent)$"),
     user: User | None = Depends(optional_user),
     db: AsyncSession = Depends(get_db),
 ) -> list[PaperOut]:
@@ -42,9 +47,19 @@ async def list_papers(
         allowed = or_(allowed, (Paper.access_level == "campus_only") &
                       (Paper.institution_id == user.institution_id))
     stmt = select(Paper).where(Paper.origin == origin, allowed)
+    if source == 0:
+        stmt = stmt.where(text("papers.submitted_by IS NOT NULL"))
+    elif source is not None:
+        stmt = stmt.where(Paper.source_id == source)
+    if tag:
+        stmt = stmt.where(Paper.keywords.any(tag))
+    if year:
+        stmt = stmt.where(Paper.year == year)
     if q:
-        stmt = stmt.where(Paper.title.ilike(f"%{q.strip()}%"))
-    stmt = stmt.order_by(Paper.year.desc().nulls_last(), Paper.id.desc()).limit(limit)
+        pattern = f"%{q.strip()}%"
+        stmt = stmt.where(or_(Paper.title.ilike(pattern), Paper.abstract.ilike(pattern)))
+    stmt = stmt.order_by(*([text("papers.audience_score DESC")] if sort == "relevant" else []),
+                         Paper.year.desc().nulls_last(), Paper.id.desc()).offset(offset).limit(limit)
 
     result = await db.execute(stmt)
     return [

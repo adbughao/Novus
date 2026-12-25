@@ -5,13 +5,15 @@ import { PaperCard, type PaperItem } from "./PaperCard";
 import { ReleaseCard, type ReleaseItem } from "./ReleaseCard";
 import { Matches, type AISettings } from "./Matches";
 import { SubmitIssue } from "./SubmitIssue";
+import { SaveButton } from "./Social";
 
 export type Feed = "issues" | "releases" | "papers";
 
-export function Explore({ feed, onPropose, ai }: {
+export function Explore({ feed, onPropose, ai, initialIssueId }: {
   feed: Feed;
   ai: AISettings;
-  onPropose: (title: string) => void;
+  initialIssueId?: number;
+  onPropose: (title: string, id: number) => void;
 }) {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
@@ -20,6 +22,22 @@ export function Explore({ feed, onPropose, ai }: {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [revision, setRevision] = useState(0);
+  const [page, setPage] = useState(0);
+  const [source, setSource] = useState("");
+  const [sort, setSort] = useState("relevant");
+  const [tag, setTag] = useState("");
+  const [year, setYear] = useState("");
+  const [sources, setSources] = useState<{ id: number; name: string; kind: string }[]>([]);
+  const [hasNext, setHasNext] = useState(false);
+  const [pageCount, setPageCount] = useState(1);
+  const [linkedIssue, setLinkedIssue] = useState<IssueItem | null>(null);
+  useEffect(() => {
+    if (initialIssueId) apiRequest<IssueItem>(`/issues/${initialIssueId}`).then(setLinkedIssue)
+      .catch(() => setError("This issue is unavailable."));
+  }, [initialIssueId]);
+  useEffect(() => {
+    apiRequest<typeof sources>("/discovery/sources").then(setSources).catch(() => {});
+  }, []);
   const [domain, setDomain] = useState("");
   const [origin, setOrigin] = useState("outside");
   const [filters, setFilters] = useState({ field: "", course: "", sdg: "", difficulty: "", max_weeks: "", max_budget: "" });
@@ -30,16 +48,25 @@ export function Explore({ feed, onPropose, ai }: {
     setLoading(true);
     setError("");
     const params = new URLSearchParams();
+    params.set("limit", "76");
+    params.set("offset", String(page * 15));
+    params.set("sort", sort);
+    if (tag) params.set("tag", tag);
+    if (/^(19|20|21)\d{2}$/.test(year) && feed !== "issues") params.set("year", year);
+    if (source) params.set("source", source);
     if (search) params.set("q", search);
     if (domain && feed === "issues") params.set("domain", domain);
     if (feed === "issues") Object.entries(applied).forEach(([key, value]) => { if (value) params.set(key, value); });
     if (feed === "papers") params.set("origin", origin);
     apiRequest<(IssueItem | ReleaseItem | PaperItem)[]>(`/${feed}?${params}`)
-      .then((data) => { if (active) setItems(data); })
+      .then((data) => { if (active) {
+        setItems(data.slice(0, 15)); setHasNext(data.length > 15);
+        setPageCount(Math.max(1, page + Math.ceil(data.length / 15)));
+      } })
       .catch(() => { if (active) setError("Could not load this feed. Check the API and try again."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [feed, search, revision, domain, origin, applied]);
+  }, [feed, search, revision, domain, origin, applied, page, source, sort, tag, year]);
 
   async function meToo(id: number) {
     try {
@@ -90,14 +117,28 @@ export function Explore({ feed, onPropose, ai }: {
       {feed === "papers" && <label>Origin <select value={origin} onChange={(e) => setOrigin(e.target.value)}>
         <option value="outside">Outside university</option><option value="campus">Campus</option>
       </select></label>}
-      <form onSubmit={(e) => { e.preventDefault(); setSearch(query.trim()); }}
+      <label>Source <select value={source} onChange={(e) => { setSource(e.target.value); setPage(0); }}>
+        <option value="">All sources</option>
+        <option value="0">Student submissions</option>
+        {sources.filter((s) => s.kind === feed.slice(0, -1)).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+      </select></label>
+      <label>Sort <select value={sort} onChange={(e) => { setSort(e.target.value); setPage(0); }}>
+        <option value="relevant">Audience and relevance</option><option value="recent">Most recent</option>
+      </select></label>
+      <label>Tag <input placeholder="Exact tag" value={tag} onChange={(e) => { setTag(e.target.value); setPage(0); }} /></label>
+      {feed !== "issues" && <label>Year <input type="number" min="1900" max="2100" value={year}
+        onChange={(e) => { setYear(e.target.value); setPage(0); }} /></label>}
+      <form onSubmit={(e) => { e.preventDefault(); setSearch(query.trim()); setPage(0); }}
         style={{ display: "flex", gap: "0.5rem", marginBottom: "1rem" }}>
         <input aria-label={`Search ${feed}`} placeholder={`$ search ${feed}_`}
           value={query} onChange={(e) => setQuery(e.target.value)} />
         <button type="submit">Search</button>
+        <button type="button" onClick={() => { setPage(hasNext ? page + 1 : 0); setRevision((v) => v + 1); }}>Refresh feed</button>
       </form>
       {loading && <p role="status">Loading…</p>}
       {error && <p role="alert">{error} <button onClick={() => setRevision((v) => v + 1)}>Retry</button></p>}
+      {linkedIssue && <div><IssueCard issue={linkedIssue} />
+        <button onClick={() => onPropose(linkedIssue.title, linkedIssue.id)}>Generate proposal</button></div>}
       {notice && <p role="status">{notice}</p>}
       {!loading && !error && items.length === 0 && <p>No results yet.</p>}
       <div style={{ display: "grid", gap: "0.75rem" }}>
@@ -105,13 +146,21 @@ export function Explore({ feed, onPropose, ai }: {
           <div key={item.id}>
             <IssueCard issue={item as IssueItem} onMeToo={meToo} />
             <Matches issueId={item.id} ai={ai} />
-            <button onClick={() => onPropose(item.title || "Issue")}>Generate proposal</button>
+            <SaveButton kind={feed} id={item.id} />
+            <button onClick={() => onPropose(item.title || "Issue", item.id)}>Generate proposal</button>
             <button onClick={() => void report(item.id)}>Report issue</button>
           </div>
         ) : feed === "releases" ? (
-          <ReleaseCard key={item.id} release={item as ReleaseItem} />
-        ) : <PaperCard key={item.id} paper={item as PaperItem} />)}
+          <div key={item.id}><ReleaseCard release={item as ReleaseItem} /><SaveButton kind={feed} id={item.id} /></div>
+        ) : <div key={item.id}><PaperCard paper={item as PaperItem} /><SaveButton kind={feed} id={item.id} /></div>)}
       </div>
+      <nav className="pagination" aria-label="Feed pages">
+        {page > 0 && <button onClick={() => setPage(page - 1)}>Previous</button>}
+        {Array.from({ length: Math.min(5, pageCount) }, (_, i) => Math.max(0, Math.min(page - 2, pageCount - 5)) + i)
+          .map((n) => <button key={n} aria-label={`Page ${n + 1}`} aria-current={n === page ? "page" : undefined}
+            onClick={() => setPage(n)}>{n + 1}</button>)}
+        <button disabled={!hasNext} onClick={() => setPage(page + 1)}>Next page</button>
+      </nav>
     </section>
   );
 }

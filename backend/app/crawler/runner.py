@@ -18,11 +18,12 @@ from app.crawler.adapters.hn import HackerNewsAdapter
 from app.crawler.adapters.openalex import OpenAlexAdapter
 from app.crawler.adapters.rss import RSSAdapter
 from app.crawler.adapters.reviews import ReviewFileAdapter
+from app.crawler.adapters.reddit import RedditAdapter
 from app.crawler.adapters.stackexchange import StackExchangeAdapter
 from app.crawler.adapters.store_reviews import StoreReviewsAdapter
 from app.crawler.base import RawItem, SourceAdapter
 from app.crawler.issue_ingest import store_complaint
-from app.crawler.quality import accept_issue
+from app.crawler.quality import accept_issue, audience_score
 from app.crawler.text import plain_summary
 
 logger = logging.getLogger(__name__)
@@ -137,6 +138,8 @@ def load_adapters_from_yaml(config_path: str | Path) -> list[tuple[SourceAdapter
         poll = int(src.get("poll_minutes", 60))
         if adapter_type == "hackernews":
             result.append((HackerNewsAdapter(), poll))
+        elif adapter_type == "reddit" and settings.feature_reddit:
+            result.append((RedditAdapter(src.get("communities", [])), max(poll, 60)))
         elif adapter_type == "arxiv":
             result.append((ArxivAdapter(src.get("categories")), poll))
         elif adapter_type == "openalex":
@@ -259,10 +262,16 @@ async def store_items(items: list[RawItem], domain: str = "software", source_id:
                     continue
                 if accept_issue(item):
                     await store_complaint(db, item, domain, source_id, vectors.get(item.external_id))
+                    if source_id is not None:
+                        await db.execute(text("""UPDATE issues SET audience_score=GREATEST(audience_score,:score)
+                          WHERE id IN (SELECT issue_id FROM issue_sources WHERE source_id=:sid AND external_id=:eid)"""),
+                          {"score": audience_score(item.extra), "sid": source_id, "eid": item.external_id})
             elif item.kind == "release":
                 stmt = insert(Release).values(**common, url=item.url, domain=domain, source_id=source_id,
                     changelog_summary=plain_summary(item.body), published_at=item.published_at)
                 await db.execute(stmt.on_conflict_do_nothing(index_elements=["content_hash"]))
+                await db.execute(text("""UPDATE releases SET audience_score=GREATEST(audience_score,:score)
+                  WHERE content_hash=:hash"""), {"score": audience_score(item.extra), "hash": digest})
             elif item.kind == "paper":
                 origin = item.extra.get("origin", "outside")
                 if origin == "campus":
@@ -289,6 +298,8 @@ async def store_items(items: list[RawItem], domain: str = "software", source_id:
                 else:
                     stmt = stmt.on_conflict_do_nothing(index_elements=["content_hash"])
                 await db.execute(stmt)
+                await db.execute(text("""UPDATE papers SET audience_score=GREATEST(audience_score,:score)
+                  WHERE content_hash=:hash"""), {"score": audience_score(item.extra), "hash": digest})
         await db.commit()
 
 
@@ -378,6 +389,25 @@ async def run_scheduler() -> None:
     await register_sources(adapters)
     states: dict[str, SourceState] = {}
     scheduler = AsyncIOScheduler(job_defaults={"coalesce": True, "misfire_grace_time": 120})
+    async def refresh_managed_sources():
+        from sqlalchemy import text
+        from app.db import AsyncSessionLocal
+        from app.api.admin import public_https_url
+        async with AsyncSessionLocal() as db:
+            rows = (await db.execute(text("""SELECT name,kind,config FROM sources
+              WHERE adapter='managed_rss' AND enabled"""))).mappings().all()
+        for row in rows:
+            job_id = "managed:" + row["name"]
+            url = (row["config"] or {}).get("url", "")
+            if scheduler.get_job(job_id) or not await asyncio.to_thread(public_https_url, url):
+                continue
+            adapter = RSSAdapter(url, feed_name=row["name"])
+            adapter.kind = row["kind"]
+            scheduler.add_job(sync_adapter, "interval", minutes=60, args=[adapter, SourceState()],
+                              id=job_id, max_instances=1, next_run_time=datetime.now(UTC))
+
+    scheduler.add_job(refresh_managed_sources, "interval", seconds=60, id="managed_sources",
+                      next_run_time=datetime.now(UTC) + timedelta(seconds=2), max_instances=1)
     scheduler.add_job(deliver_push, "interval", seconds=60, id="push_delivery", max_instances=1)
     scheduler.add_job(purge_expired, "interval", hours=1, id="retention",
                       next_run_time=datetime.now(UTC) + timedelta(seconds=45))

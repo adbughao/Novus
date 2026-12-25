@@ -11,8 +11,11 @@ import { Home } from "./components/Home";
 import { Explore } from "./components/Explore";
 import { ProposalForm } from "./components/ProposalForm";
 import { useReduceMotion } from "./hooks/useReduceMotion";
+import { Icon } from "./components/Navigation";
+import { Discovery } from "./components/Discovery";
+import { Social } from "./components/Social";
 
-type Tab = "home" | "issues" | "releases" | "papers" | "proposal" | "moderation" | "squads" | "channels" | "labs" | "account" | "settings" | "leaderboard" | "institutions";
+type Tab = "home" | "issues" | "releases" | "papers" | "proposal" | "moderation" | "squads" | "channels" | "labs" | "account" | "settings" | "leaderboard" | "institutions" | "discover" | "profile";
 
 export function App() {
   const [verification, setVerification] = useState("");
@@ -26,8 +29,33 @@ export function App() {
       .catch(() => setVerification("Verification link is invalid or expired."));
   }, []);
   const [proposalTitle, setProposalTitle] = useState("");
-  const [tab, setTab] = useState<Tab>(() => new URLSearchParams(window.location.search).get("tab") === "squads" ? "squads" : "home");
+  const [proposalIssueId, setProposalIssueId] = useState<number | undefined>();
+  const [profileName, setProfileName] = useState<string | undefined>(() => new URLSearchParams(window.location.search).get("profile") || undefined);
+  const [role, setRole] = useState("");
+  const [mobileMenu, setMobileMenu] = useState(false);
+  useEffect(() => {
+    const refresh = () => { apiRequest<{ role: string }>("/auth/me").then((u) => setRole(u.role)).catch(() => setRole("")); };
+    refresh(); window.addEventListener("novus-session", refresh);
+    return () => window.removeEventListener("novus-session", refresh);
+  }, []);
+  const [tab, setTab] = useState<Tab>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.has("issue") ? "issues" : params.has("profile") ? "profile" : params.get("tab") === "squads" ? "squads" : "home";
+  });
   const [reduceMotion, setReduceMotion] = useReduceMotion();
+  const [light, setLight] = useState(() => localStorage.getItem("novus_theme") === "light");
+  useEffect(() => {
+    document.documentElement.classList.toggle("light-theme", light);
+    localStorage.setItem("novus_theme", light ? "light" : "dark");
+  }, [light]);
+  const [highContrast, setHighContrast] = useState(() => localStorage.getItem("novus_contrast") === "true");
+  const [fontScale, setFontScale] = useState(() => localStorage.getItem("novus_font_scale") || "100");
+  useEffect(() => {
+    document.documentElement.classList.toggle("high-contrast", highContrast);
+    document.documentElement.style.fontSize = `${fontScale}%`;
+    localStorage.setItem("novus_contrast", String(highContrast));
+    localStorage.setItem("novus_font_scale", fontScale);
+  }, [highContrast, fontScale]);
   const [aiProvider, setAiProvider] = useState("none");
   const [aiModel, setAiModel] = useState("gpt-4o-mini");
   const [aiKey, setAiKey] = useState("");
@@ -51,63 +79,52 @@ export function App() {
   }
 
   return (
-    <div style={{ minHeight: "100vh", padding: "1.5rem", maxWidth: "1040px", margin: "0 auto" }}>
-      {!reduceMotion && <div className="scanlines" aria-hidden="true" />}
-
-      <header
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          borderBottom: "1px solid var(--border)",
-          paddingBottom: "1rem",
-          marginBottom: "1.5rem",
-          gap: "1rem",
-          flexWrap: "wrap",
-        }}
-      >
-        <div>
-          <h1 style={{ margin: 0, color: "var(--cyan)", fontSize: "1.4rem" }}>NOVUS</h1>
-          <p style={{ margin: "0.2rem 0 0", color: "var(--muted)", fontSize: "0.85rem" }}>
-            $ search issues_ — Where ideas branch
-          </p>
-        </div>
-
-        <nav style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-          {(["home", "issues", "releases", "papers", "proposal", "channels", "labs", "squads", "leaderboard", "institutions", "moderation", "account", "settings"] as Tab[]).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              style={{
-                background: tab === t ? "var(--cyan)" : "var(--panel)",
-                color: tab === t ? "#0B0F14" : "var(--text)",
-                border: "1px solid var(--border)",
-                padding: "0.4rem 0.8rem",
-                borderRadius: "4px",
-                cursor: "pointer",
-                fontFamily: "inherit",
-                textTransform: "uppercase",
-                fontSize: "0.75rem",
-              }}
-            >
-              {t}
+    <div className="app-shell">
+      <aside className={mobileMenu ? "sidebar menu-open" : "sidebar"}>
+        <button className="brand" onClick={() => setTab("home")}>
+          <span className="brand-mark" aria-hidden="true">N</span><span>Novus<small>Student network</small></span>
+        </button>
+        <nav className="main-nav" aria-label="Main navigation">
+          {(["home", "discover", "issues", "releases", "papers", "proposal", "channels", "labs", "squads", "leaderboard", "profile", "account", "settings",
+            ...(role === "admin" || role === "institution_admin" ? ["institutions" as Tab] : []),
+            ...(role === "admin" ? ["moderation" as Tab] : [])] as Tab[]).map((t) => (
+            <button key={t} className={tab === t ? "nav-item active" : "nav-item"}
+              data-primary={["home", "discover", "issues", "profile"].includes(t)}
+              aria-current={tab === t ? "page" : undefined} onClick={() => {
+                if (t === "profile") setProfileName(undefined);
+                setTab(t); setMobileMenu(false);
+              }}>
+              <Icon name={t} /><span>{t === "moderation" ? "Admin dashboard" : t}</span>
             </button>
           ))}
+          <button className="mobile-more" aria-expanded={mobileMenu} onClick={() => setMobileMenu(!mobileMenu)}>
+            <Icon name="profile" /><span>{mobileMenu ? "Close" : "More"}</span>
+          </button>
         </nav>
-      </header>
-
-      <main>
+      </aside>
+      <div className="workspace">
+        <header className="topbar"><div><span className="eyebrow">NOVUS / WORKSPACE</span>
+          <h1>{tab === "home" ? "Home feed" : tab === "moderation" ? "Admin dashboard" : tab}</h1></div>
+          <button className="theme-toggle" onClick={() => setLight(!light)}>{light ? "Dark mode" : "Light mode"}</button>
+        </header>
+      <main className="main-content">
         {verification && <p role="status">{verification}</p>}
-        {tab === "home" && <Home onOpen={setTab} />}
+        {tab === "home" && <Home onOpen={setTab} onProfile={(name) => { setProfileName(name); setTab("profile"); }} />}
+        {tab === "discover" && <Discovery onPropose={(title, id) => {
+          setProposalTitle(title); setProposalIssueId(id); setTab("proposal");
+        }} />}
+        {tab === "profile" && <Social initialName={profileName} />}
 
         {(tab === "issues" || tab === "releases" || tab === "papers") && (
-          <Explore key={tab} feed={tab} ai={{ provider: aiProvider, model: aiModel, key: aiKey }} onPropose={(title) => {
+          <Explore key={tab} feed={tab} initialIssueId={tab === "issues" ? Number(new URLSearchParams(window.location.search).get("issue")) || undefined : undefined}
+            ai={{ provider: aiProvider, model: aiModel, key: aiKey }} onPropose={(title, id) => {
             setProposalTitle(title);
+            setProposalIssueId(id);
             setTab("proposal");
           }} />
         )}
 
-        {tab === "proposal" && <ProposalForm initialTitle={proposalTitle}
+        {tab === "proposal" && <ProposalForm initialTitle={proposalTitle} issueId={proposalIssueId}
           aiProvider={aiProvider} aiModel={aiModel} aiKey={aiKey} />}
 
         {tab === "squads" && <Squads />}
@@ -116,12 +133,14 @@ export function App() {
         {tab === "moderation" && <Moderation />}
         {tab === "channels" && <Channels />}
         {tab === "labs" && <Labs />}
-        {tab === "account" && <Account />}
+        {tab === "account" && <Account onAdmin={() => setTab("moderation")}
+          onProfile={() => { setProfileName(undefined); setTab("profile"); }} />}
 
         {tab === "settings" && (
           <section style={{ background: "var(--panel)", border: "1px solid var(--border)", padding: "1.25rem", borderRadius: "6px" }}>
             <h2 style={{ marginTop: 0, fontSize: "1rem", color: "var(--cyan)" }}>Settings &amp; AI (BYOK)</h2>
             <div style={{ display: "grid", gap: "0.75rem", maxWidth: "420px" }}>
+              <button onClick={() => setLight(!light)}>Switch to {light ? "dark" : "light"} mode</button>
               <label style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
                 <input
                   type="checkbox"
@@ -130,12 +149,19 @@ export function App() {
                 />
                 Reduce motion (disables CRT scanlines)
               </label>
+              <label><input type="checkbox" checked={highContrast}
+                onChange={(e) => setHighContrast(e.target.checked)} /> High contrast</label>
+              <label>Text size<select value={fontScale} onChange={(e) => setFontScale(e.target.value)}>
+                <option value="100">Default</option><option value="115">Large</option>
+                <option value="130">Extra large</option>
+              </select></label>
 
               {aiProvider !== "none" && <>
                 <label>Model ID<input value={aiModel} onChange={(e) => setAiModel(e.target.value)} /></label>
                 {aiProvider !== "ollama" && <label>API key (this session only)<input type="password" autoComplete="off"
                   value={aiKey} onChange={(e) => setAiKey(e.target.value)} /></label>}
-                <p>Cloud AI requests may incur charges on your key. Ollama must be enabled on the server.</p>
+                <p>Use a key with a spending limit. Your issue and constraints are sent to the selected
+                  provider when generating with AI. Cloud requests may incur charges.</p>
               </>}
 
               <label>
@@ -176,6 +202,8 @@ export function App() {
           </section>
         )}
       </main>
+      <footer><a href="/privacy.html">Privacy policy</a></footer>
+      </div>
     </div>
   );
 }

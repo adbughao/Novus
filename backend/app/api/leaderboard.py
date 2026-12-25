@@ -16,6 +16,9 @@ class Visibility(BaseModel):
 
 @router.get("")
 async def rankings(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)) -> dict:
+    enabled = await db.scalar(text("SELECT value FROM feed_settings WHERE key='leaderboard_enabled'"))
+    if not enabled:
+        return {"visible": False, "rankings": [], "enabled": False}
     rows = await db.execute(text("""
         SELECT u.username, u.rank_points FROM users u JOIN user_settings s ON s.user_id = u.id
         WHERE s.leaderboard_visible AND NOT u.is_bot AND u.role = 'student' AND u.deleted_at IS NULL
@@ -23,7 +26,7 @@ async def rankings(user: User = Depends(current_user), db: AsyncSession = Depend
     """))
     visible = await db.scalar(text("SELECT leaderboard_visible FROM user_settings WHERE user_id = :uid"),
                               {"uid": user.id})
-    return {"visible": bool(visible), "rankings": [dict(row) for row in rows.mappings()]}
+    return {"visible": bool(visible), "rankings": [dict(row) for row in rows.mappings()], "enabled": True}
 
 
 @router.patch("")

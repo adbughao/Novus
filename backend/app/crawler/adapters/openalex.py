@@ -50,7 +50,8 @@ class OpenAlexAdapter(SourceAdapter):
                     url=work.get("doi") or wid,
                     authors=authors,
                     tags=["openalex"],
-                    extra={"year": work.get("publication_year"), "open_access": bool(work.get("open_access", {}).get("is_oa"))},
+                    extra={"year": work.get("publication_year"), "score": work.get("cited_by_count", 0),
+                           "open_access": bool(work.get("open_access", {}).get("is_oa"))},
                 )
             )
         return items

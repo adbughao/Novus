@@ -26,10 +26,23 @@ test("student can create an issue and save a proposal", async ({ page }) => {
 
 test("home and issue views have no serious accessibility violations", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "NOVUS", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home feed", exact: true })).toBeVisible();
   for (const view of ["home", "issues"]) {
     await page.getByRole("button", { name: view, exact: true }).click();
     const results = await new AxeBuilder({ page }).analyze();
     expect(results.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
   }
+});
+
+test("discovery, light mode and mobile navigation work", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Light mode" }).click();
+  await expect(page.locator("html")).toHaveClass(/light-theme/);
+  await page.getByRole("button", { name: "discover", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Random problem & solutions" })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "papers", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "papers", exact: true }).first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 });
