@@ -3,7 +3,7 @@ import { apiRequest } from "../api/client";
 import { usePresence } from "../hooks/usePresence";
 import { Avatar } from "./Avatar";
 
-interface Channel { id: number; name: string; topic: string | null; hall_enabled: boolean; chat_enabled: boolean; slow_mode_seconds: number; is_private: boolean }
+interface Channel { id: number; name: string; topic: string | null; hall_enabled: boolean; chat_enabled: boolean; slow_mode_seconds: number; retention_days: number; is_private: boolean }
 interface Message { id: number; body: string; author_id: string | null; created_at: string }
 interface Post { id: number; body: string; username: string | null; is_bot: boolean }
 
@@ -40,6 +40,7 @@ function ChannelRoom({ channel }: { channel: Channel }) {
   const [chatEnabled, setChatEnabled] = useState(channel.chat_enabled);
   const [hallEnabled, setHallEnabled] = useState(channel.hall_enabled);
   const [slow, setSlow] = useState(channel.slow_mode_seconds || 0);
+  const [retention, setRetention] = useState(channel.retention_days || 30);
   const [username, setUsername] = useState("");
   useEffect(() => {
     apiRequest<{ username: string }>("/auth/me").then((u) => setUsername(u.username)).catch(() => {});
@@ -59,7 +60,7 @@ function ChannelRoom({ channel }: { channel: Channel }) {
   async function saveSettings() {
     try {
       await apiRequest(`/channels/${channel.id}/settings`, { method: "PATCH",
-        body: JSON.stringify({ chat_enabled: chatEnabled, hall_enabled: hallEnabled, slow_mode_seconds: slow }) });
+        body: JSON.stringify({ chat_enabled: chatEnabled, hall_enabled: hallEnabled, slow_mode_seconds: slow, retention_days: retention }) });
       setInviteStatus("Channel settings saved. Reopen the channel to refresh.");
     } catch { setInviteStatus("Could not save settings. Channel owner access is required."); }
   }
@@ -137,6 +138,7 @@ function ChannelRoom({ channel }: { channel: Channel }) {
       <label><input type="checkbox" checked={chatEnabled} onChange={(e) => setChatEnabled(e.target.checked)} /> Enable chat</label>
       <label><input type="checkbox" checked={hallEnabled} onChange={(e) => setHallEnabled(e.target.checked)} /> Enable Hall</label>
       <label>Slow mode in seconds<input type="number" min={0} max={3600} value={slow} onChange={(e) => setSlow(Number(e.target.value))} /></label>
+      <label>Chat retention days<input type="number" min={1} max={30} value={retention} onChange={(e) => setRetention(Number(e.target.value))} /></label>
       <button onClick={() => void saveSettings()}>Save channel settings</button>
       <form onSubmit={(e) => { e.preventDefault(); void inviteMember(); }}>
         <input aria-label="Student username" required value={invite} onChange={(e) => setInvite(e.target.value)} />
@@ -145,6 +147,7 @@ function ChannelRoom({ channel }: { channel: Channel }) {
       <select aria-label="Moderation action" value={action} onChange={(e) => setAction(e.target.value)}>
         <option value="mute">Mute for one hour</option><option value="kick">Kick</option>
         <option value="ban">Ban</option><option value="restore">Restore</option>
+        <option value="moderator">Appoint moderator</option><option value="member">Remove moderator role</option>
       </select>
       <button disabled={!invite.trim()} onClick={() => void moderate()}>Apply action to username</button>
       {inviteStatus && <p role="status">{inviteStatus}</p>}

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "./api/client";
 import { Moderation } from "./components/Moderation";
+import { Leaderboard } from "./components/Leaderboard";
+import { Institutions } from "./components/Institutions";
 import { Squads } from "./components/Squads";
 import { Channels } from "./components/Channels";
 import { Labs } from "./components/Labs";
@@ -10,7 +12,7 @@ import { Explore } from "./components/Explore";
 import { ProposalForm } from "./components/ProposalForm";
 import { useReduceMotion } from "./hooks/useReduceMotion";
 
-type Tab = "home" | "issues" | "releases" | "papers" | "proposal" | "moderation" | "squads" | "channels" | "labs" | "account" | "settings";
+type Tab = "home" | "issues" | "releases" | "papers" | "proposal" | "moderation" | "squads" | "channels" | "labs" | "account" | "settings" | "leaderboard" | "institutions";
 
 export function App() {
   const [verification, setVerification] = useState("");
@@ -24,19 +26,23 @@ export function App() {
       .catch(() => setVerification("Verification link is invalid or expired."));
   }, []);
   const [proposalTitle, setProposalTitle] = useState("");
-  const [tab, setTab] = useState<Tab>("home");
+  const [tab, setTab] = useState<Tab>(() => new URLSearchParams(window.location.search).get("tab") === "squads" ? "squads" : "home");
   const [reduceMotion, setReduceMotion] = useReduceMotion();
   const [aiProvider, setAiProvider] = useState("none");
   const [aiModel, setAiModel] = useState("gpt-4o-mini");
   const [aiKey, setAiKey] = useState("");
   const [aiStatus, setAiStatus] = useState<string | null>(null);
+  const [customProviders, setCustomProviders] = useState<string[]>([]);
+  useEffect(() => {
+    apiRequest<string[]>("/ai/providers").then(setCustomProviders).catch(() => {});
+  }, []);
 
   async function handleTestAi() {
     setAiStatus("Testing...");
     try {
       const res = await apiRequest<{ ok: boolean }>("/ai/test", {
         method: "POST",
-        body: JSON.stringify({ provider: aiProvider, base_url: "https://api.openai.com/v1", model: aiModel }),
+        body: JSON.stringify({ provider: aiProvider, model: aiModel }),
       }, aiProvider !== "none" && aiProvider !== "ollama" ? aiKey || undefined : undefined);
       setAiStatus(res.ok ? "Connected" : "Failed");
     } catch {
@@ -68,7 +74,7 @@ export function App() {
         </div>
 
         <nav style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-          {(["home", "issues", "releases", "papers", "proposal", "channels", "labs", "squads", "moderation", "account", "settings"] as Tab[]).map((t) => (
+          {(["home", "issues", "releases", "papers", "proposal", "channels", "labs", "squads", "leaderboard", "institutions", "moderation", "account", "settings"] as Tab[]).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -105,6 +111,8 @@ export function App() {
           aiProvider={aiProvider} aiModel={aiModel} aiKey={aiKey} />}
 
         {tab === "squads" && <Squads />}
+        {tab === "leaderboard" && <Leaderboard />}
+        {tab === "institutions" && <Institutions />}
         {tab === "moderation" && <Moderation />}
         {tab === "channels" && <Channels />}
         {tab === "labs" && <Labs />}
@@ -139,6 +147,9 @@ export function App() {
                 >
                   <option value="none">None (Template mode)</option>
                   <option value="openai_compatible">OpenAI</option>
+                  <option value="groq">Groq</option>
+                  <option value="openrouter">OpenRouter</option>
+                  {customProviders.map((name) => <option key={name} value={name}>{name.slice(7)}</option>)}
                   <option value="gemini">Gemini</option>
                   <option value="anthropic">Claude</option>
                   <option value="ollama">Ollama</option>

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 
 import httpx
 
@@ -41,7 +41,7 @@ class StackExchangeAdapter(SourceAdapter):
             if not title or not link:
                 continue
             ts = q.get("creation_date")
-            published = datetime.fromtimestamp(ts) if ts else None
+            published = datetime.fromtimestamp(ts, UTC) if ts else None
             items.append(
                 RawItem(
                     external_id=str(q.get("question_id")),
@@ -52,6 +52,7 @@ class StackExchangeAdapter(SourceAdapter):
                     published_at=published,
                     authors=[q["owner"]["display_name"]] if q.get("owner", {}).get("display_name") else [],
                     tags=q.get("tags", []),
+                    extra={"score": q.get("score", 0), "comments": q.get("answer_count", 0)},
                 )
             )
         return items

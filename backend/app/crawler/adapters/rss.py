@@ -15,13 +15,21 @@ class RSSAdapter(SourceAdapter):
     def __init__(self, feed_url: str, feed_name: str = "rss") -> None:
         self.feed_url = feed_url
         self.name = feed_name
+        self.validators: dict[str, str] = {}
 
     async def fetch(self, since: datetime | None = None) -> list[RawItem]:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.get(self.feed_url)
+        async with httpx.AsyncClient(timeout=15.0, headers={"User-Agent": "Novus/0.1"}) as client:
+            resp = await client.get(self.feed_url, headers=self.validators)
+            if resp.status_code == 304:
+                return []
             resp.raise_for_status()
 
         root = ET.fromstring(resp.text)
+        self.validators = {}
+        if resp.headers.get("etag"):
+            self.validators["If-None-Match"] = resp.headers["etag"]
+        if resp.headers.get("last-modified"):
+            self.validators["If-Modified-Since"] = resp.headers["last-modified"]
         items: list[RawItem] = []
         for elem in root.findall(".//item")[:20]:
             title = (elem.findtext("title") or "").strip()

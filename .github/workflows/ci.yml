@@ -49,3 +49,32 @@ jobs:
         with:
           node-version: 22
       - run: cd frontend && npm ci && npm run lint && npm test && npm run build
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cp .env.example .env
+      - run: docker compose up --build -d db redis api web proxy
+      - run: |
+          for i in $(seq 1 60); do
+            curl -fsS http://localhost/api/health && break
+            sleep 2
+          done
+          curl -fsS http://localhost/api/health
+      - run: cd frontend && npm ci && npx playwright install --with-deps chromium
+      - run: cd frontend && npm run test:e2e
+      - run: cd frontend && npm run test:lighthouse
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-reports
+          path: |
+            frontend/test-results
+            frontend/lighthouse-report.json
+          if-no-files-found: ignore
+      - if: always()
+        run: docker compose down

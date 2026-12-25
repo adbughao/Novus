@@ -19,7 +19,10 @@ from app.crawler.adapters.openalex import OpenAlexAdapter
 from app.crawler.adapters.rss import RSSAdapter
 from app.crawler.adapters.reviews import ReviewFileAdapter
 from app.crawler.adapters.stackexchange import StackExchangeAdapter
+from app.crawler.adapters.store_reviews import StoreReviewsAdapter
 from app.crawler.base import RawItem, SourceAdapter
+from app.crawler.issue_ingest import store_complaint
+from app.crawler.quality import accept_issue
 from app.crawler.text import plain_summary
 
 logger = logging.getLogger(__name__)
@@ -180,7 +183,9 @@ def load_adapters_from_yaml(config_path: str | Path) -> list[tuple[SourceAdapter
         elif adapter_type in {"app_store_reviews", "google_play_reviews"}:
             store = "app_store" if adapter_type == "app_store_reviews" else "google_play"
             enabled = settings.feature_appstore if store == "app_store" else settings.feature_playstore
-            if enabled and src.get("path"):
+            if enabled and src.get("mode") == "api":
+                result.append((StoreReviewsAdapter(store, src), max(poll, 1440)))
+            elif enabled and src.get("path"):
                 result.append((ReviewFileAdapter(src["path"], store), max(poll, 1440)))
         if len(result) > previous_count:
             adapter = result[-1][0]
@@ -208,6 +213,16 @@ async def store_items(items: list[RawItem], domain: str = "software", source_id:
     from app.db import AsyncSessionLocal
     from app.models.core import Issue, Paper, Release
 
+    vectors: dict[str, list[float]] = {}
+    if settings.enable_local_embeddings:
+        candidates = [i for i in items if i.kind == "issue" and not i.extra.get("store") and accept_issue(i)]
+        if candidates:
+            try:
+                from app.matching.embed import embed_batch
+                encoded = await asyncio.to_thread(embed_batch, [i.title for i in candidates])
+                vectors = {i.external_id: v for i, v in zip(candidates, encoded, strict=True)}
+            except Exception:
+                logger.exception("Issue embeddings unavailable; using exact title matching")
     async with AsyncSessionLocal() as db:
         for item in items:
             digest = compute_content_hash(item.title, item.url)
@@ -242,17 +257,8 @@ async def store_items(items: list[RawItem], domain: str = "software", source_id:
                             WHERE id = :id
                         """), {"id": issue_id, "date": item.published_at})
                     continue
-                stmt = insert(Issue).values(**common, body=item.body, domain=domain,
-                    first_seen=item.published_at, last_seen=item.published_at)
-                await db.execute(stmt.on_conflict_do_nothing(index_elements=["content_hash"]))
-                issue_id = await db.scalar(select(Issue.id).where(Issue.content_hash == digest))
-                await db.execute(text("""
-                    INSERT INTO issue_sources (issue_id, source_id, url, external_id)
-                    SELECT :id, :source_id, :url, :external_id WHERE NOT EXISTS
-                    (SELECT 1 FROM issue_sources WHERE issue_id = :id AND url = :url)
-                    ON CONFLICT (source_id, external_id) DO NOTHING
-                """), {"id": issue_id, "source_id": source_id, "url": item.url,
-                       "external_id": item.external_id})
+                if accept_issue(item):
+                    await store_complaint(db, item, domain, source_id, vectors.get(item.external_id))
             elif item.kind == "release":
                 stmt = insert(Release).values(**common, url=item.url, domain=domain, source_id=source_id,
                     changelog_summary=plain_summary(item.body), published_at=item.published_at)
@@ -268,13 +274,17 @@ async def store_items(items: list[RawItem], domain: str = "software", source_id:
                     url=item.url, origin=origin, authors=item.authors, keywords=item.tags,
                     institution_id=item.extra.get("institution_id"),
                     institution_name=item.extra.get("institution_name"),
-                    department=item.extra.get("department"), access_level=access,
+                    department=item.extra.get("department"), access_level=access, source_access_level=access,
                     abstract=item.body,
                     year=item.published_at.year if item.published_at else item.extra.get("year"),
                     open_access=item.extra.get("open_access"))
                 if origin == "campus":
+                    from sqlalchemy import case
                     stmt = stmt.on_conflict_do_update(index_elements=["content_hash"], set_={
-                        "access_level": access, "institution_id": item.extra.get("institution_id"),
+                        "access_level": case(
+                            (Paper.source_access_level.is_distinct_from(access), access),
+                            else_=Paper.access_level),
+                        "source_access_level": access, "institution_id": item.extra.get("institution_id"),
                     })
                 else:
                     stmt = stmt.on_conflict_do_nothing(index_elements=["content_hash"])
@@ -359,6 +369,7 @@ async def run_scheduler() -> None:
     from app.bots.recognition import refresh_recognition
     from app.bots.retention import purge_expired
     from app.matching.worker import update_semantic_matches
+    from app.notifications.push import deliver_push
 
     await wait_for_migrations()
 
@@ -367,6 +378,7 @@ async def run_scheduler() -> None:
     await register_sources(adapters)
     states: dict[str, SourceState] = {}
     scheduler = AsyncIOScheduler(job_defaults={"coalesce": True, "misfire_grace_time": 120})
+    scheduler.add_job(deliver_push, "interval", seconds=60, id="push_delivery", max_instances=1)
     scheduler.add_job(purge_expired, "interval", hours=1, id="retention",
                       next_run_time=datetime.now(UTC) + timedelta(seconds=45))
     scheduler.add_job(refresh_recognition, "interval", minutes=15, id="recognition",

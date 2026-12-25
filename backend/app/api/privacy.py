@@ -76,12 +76,14 @@ async def delete_account(body: DeleteIn, response: Response, user: User = Depend
     user.institution_id = None
     await db.execute(text("DELETE FROM squads WHERE owner_id = :uid"), {"uid": user.id})
     for table in ("user_settings", "labs", "lab_invites", "user_blocks", "lab_blocks",
-                  "channel_members", "squad_members", "squad_invites", "user_badges"):
+                  "channel_members", "squad_members", "squad_invites", "user_badges",
+                  "push_subscriptions", "push_outbox", "lab_visit_daily"):
         conditions = {
             "lab_invites": "owner_id = :uid OR visitor_id = :uid",
             "user_blocks": "blocker_id = :uid OR blocked_id = :uid",
             "lab_blocks": "lab_user_id = :uid OR blocked_user_id = :uid",
             "squad_invites": "to_user = :uid",
+            "lab_visit_daily": "owner_id = :uid",
         }
         await db.execute(text(f"DELETE FROM {table} WHERE {conditions.get(table, 'user_id = :uid')}"),
                          {"uid": user.id})

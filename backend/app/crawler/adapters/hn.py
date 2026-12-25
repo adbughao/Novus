@@ -41,6 +41,7 @@ class HackerNewsAdapter(SourceAdapter):
                         published_at=published,
                         authors=[data["by"]] if data.get("by") else [],
                         tags=["hacker-news", "ask-hn"],
+                    extra={"score": data.get("score", 0), "comments": data.get("descendants", 0)},
                     )
                 )
         return items

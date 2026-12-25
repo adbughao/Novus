@@ -11,6 +11,8 @@ from app.db import engine
 from app.main import app
 from sqlalchemy import text
 from app.db import AsyncSessionLocal
+from app.crawler.base import RawItem
+from app.crawler.runner import store_items
 
 
 async def main() -> None:
@@ -114,6 +116,38 @@ async def main() -> None:
         finally:
             server.should_exit = True
             await task
+        # Distinct source links for the same complaint form one issue.
+        await store_items([
+            RawItem(external_id="a", kind="issue", title=f"Sensor link fails {suffix}",
+                    url=f"https://example.com/a/{suffix}"),
+            RawItem(external_id="b", kind="issue", title=f"Sensor link fails {suffix}",
+                    url=f"https://example.com/b/{suffix}"),
+        ], "hardware")
+        async with AsyncSessionLocal() as db:
+            count = await db.scalar(text("""
+                SELECT report_count FROM issues WHERE title = :title AND origin = 'web'
+            """), {"title": f"Sensor link fails {suffix}"})
+            assert count == 2
+            await db.execute(text("UPDATE users SET role = 'admin' WHERE id = :id"),
+                             {"id": uuid.UUID(accounts[0]["id"])})
+            await db.commit()
+        institution = await post(owner, "/admin/institutions", {
+            "name": f"Test {suffix}", "email_domain": f"{suffix}.edu.ph",
+        })
+        async with AsyncSessionLocal() as db:
+            await db.execute(text("""
+                UPDATE users SET email_verified = true, institution_id = :iid WHERE id = :uid
+            """), {"iid": institution["id"], "uid": uuid.UUID(accounts[1]["id"])})
+            await db.commit()
+        await post(owner, f"/institutions/{institution['id']}/admins",
+                   {"username": f"visitor-{suffix}", "enabled": True})
+        assert (await visitor.get("/institutions/me")).is_success
+        assert (await visitor.patch("/leaderboard", json={"visible": True})).is_success
+        assert (await visitor.get("/leaderboard")).json()["visible"]
+        async with AsyncSessionLocal() as db:
+            await db.execute(text("UPDATE users SET role = 'student' WHERE id = :id"),
+                             {"id": uuid.UUID(accounts[1]["id"])})
+            await db.commit()
         presence = await post(visitor, path + "/presence", {"invisible": True})
         assert presence["ok"]
         assert not (await owner.get(path + "/presence")).json()

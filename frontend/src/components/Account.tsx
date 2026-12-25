@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { apiRequest } from "../api/client";
 import { Blocks } from "./Blocks";
 import { Privacy } from "./Privacy";
+import { PushSettings, removePushSubscription } from "./PushSettings";
 
 interface User { username: string; email: string; role: string; verification_required?: boolean }
 
@@ -56,6 +57,7 @@ export function Account() {
 
   async function logout() {
     try {
+      await removePushSubscription().catch(() => {});
       await apiRequest("/auth/logout", { method: "POST" });
       setUser(null);
       setError("");
@@ -69,6 +71,7 @@ export function Account() {
     {user ? <><p>Signed in as {user.username}</p>
       <h3>Badges</h3>{badges.length ? badges.map((b) => <span key={b.code}>[{b.name}] </span>) : <p>No badges yet.</p>}
       <Blocks />
+      <PushSettings />
       <Privacy key={user.username} username={user.username}
         onChange={(name) => setUser({ ...user, username: name })} onDelete={() => setUser(null)} />
       <button onClick={() => void logout()}>Sign out</button></> :

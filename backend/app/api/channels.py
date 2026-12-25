@@ -28,19 +28,32 @@ class InviteIn(BaseModel):
 
 
 class ModerateIn(InviteIn):
-    action: str = Field(pattern="^(mute|kick|ban|restore)$")
+    action: str = Field(pattern="^(mute|kick|ban|restore|moderator|member)$")
 
 
 class ChannelSettingsIn(BaseModel):
     chat_enabled: bool
     hall_enabled: bool
     slow_mode_seconds: int = Field(default=0, ge=0, le=3600)
+    retention_days: int = Field(default=30, ge=1, le=30)
 
 
 class ConvertPostIn(BaseModel):
     title: str = Field(min_length=4, max_length=200)
     body: str = Field(min_length=1, max_length=4000)
     consent: bool
+
+
+async def channel_authority(db: AsyncSession, cid: int, user: User, *, owner_only: bool = False) -> bool:
+    owner = await db.scalar(text("SELECT created_by FROM channels WHERE id = :cid"), {"cid": cid})
+    if user.role == "admin" or (owner is not None and owner == user.id):
+        return True
+    if owner_only:
+        return False
+    return bool(await db.scalar(text("""
+        SELECT 1 FROM channel_members WHERE channel_id = :cid AND user_id = :uid
+          AND role = 'moderator' AND status = 'active'
+    """), {"cid": cid, "uid": user.id}))
 
 
 @router.post("/{cid}/posts/{post_id}/issue", status_code=201)
@@ -64,14 +77,13 @@ async def convert_post(cid: int, post_id: int, body: ConvertPostIn,
 @router.patch("/{cid}/settings")
 async def channel_settings(cid: int, body: ChannelSettingsIn, user: User = Depends(current_user),
                            db: AsyncSession = Depends(get_db)) -> dict[str, bool]:
-    owner = await db.scalar(text("SELECT created_by FROM channels WHERE id = :cid"), {"cid": cid})
-    if owner != user.id and user.role != "admin":
+    if not await channel_authority(db, cid, user, owner_only=True):
         raise HTTPException(status_code=403, detail="Channel owner required")
     await db.execute(text("""
         UPDATE channels SET chat_enabled = :chat, hall_enabled = :hall,
-          slow_mode_seconds = :slow WHERE id = :cid
+          slow_mode_seconds = :slow, retention_days = :retention WHERE id = :cid
     """), {"chat": body.chat_enabled, "hall": body.hall_enabled,
-           "slow": body.slow_mode_seconds, "cid": cid})
+           "slow": body.slow_mode_seconds, "retention": body.retention_days, "cid": cid})
     await db.commit()
     return {"ok": True}
 
@@ -79,9 +91,8 @@ async def channel_settings(cid: int, body: ChannelSettingsIn, user: User = Depen
 @router.delete("/{cid}/messages/{message_id}")
 async def delete_message(cid: int, message_id: int, user: User = Depends(current_user),
                          db: AsyncSession = Depends(get_db)) -> dict[str, bool]:
-    owner = await db.scalar(text("SELECT created_by FROM channels WHERE id = :cid"), {"cid": cid})
-    if owner != user.id and user.role != "admin":
-        raise HTTPException(status_code=403, detail="Channel owner required")
+    if not await channel_authority(db, cid, user):
+        raise HTTPException(status_code=403, detail="Channel moderator required")
     found = await db.scalar(text("""
         UPDATE chat_messages SET deleted_at = now()
         WHERE id = :mid AND channel_id = :cid AND deleted_at IS NULL RETURNING id
@@ -108,12 +119,21 @@ async def require_can_post(db: AsyncSession, cid: int, user: User) -> None:
 async def moderate_member(cid: int, body: ModerateIn, user: User = Depends(current_user),
                           db: AsyncSession = Depends(get_db)) -> dict[str, bool]:
     owner = await db.scalar(text("SELECT created_by FROM channels WHERE id = :cid"), {"cid": cid})
-    if owner != user.id and user.role != "admin":
-        raise HTTPException(status_code=403, detail="Channel owner required")
+    if not await channel_authority(db, cid, user, owner_only=body.action in {"moderator", "member"}):
+        raise HTTPException(status_code=403, detail="Channel moderator required")
     target = await db.scalar(text("SELECT id FROM users WHERE username = :name AND deleted_at IS NULL"),
                              {"name": body.username.strip()})
     if not target or target == owner:
         raise HTTPException(status_code=400, detail="Invalid member")
+    if body.action in {"moderator", "member"}:
+        found = await db.scalar(text("""
+            UPDATE channel_members SET role = :role WHERE channel_id = :cid AND user_id = :uid
+              AND status = 'active' RETURNING user_id
+        """), {"role": body.action, "cid": cid, "uid": target})
+        if not found:
+            raise HTTPException(status_code=400, detail="Invite the member first")
+        await db.commit()
+        return {"ok": True}
     status = {"kick": "kicked", "ban": "banned"}.get(body.action, "active")
     await db.execute(text("""
         INSERT INTO channel_members (channel_id, user_id, status, muted_until)
@@ -121,6 +141,9 @@ async def moderate_member(cid: int, body: ModerateIn, user: User = Depends(curre
         ON CONFLICT (channel_id, user_id) DO UPDATE SET
           status = EXCLUDED.status, muted_until = EXCLUDED.muted_until
     """), {"cid": cid, "uid": target, "status": status, "mute": body.action == "mute"})
+    await db.execute(text("""
+        INSERT INTO audit_log (actor_id, action, target) VALUES (:uid, :action, :target)
+    """), {"uid": user.id, "action": f"channel_{body.action}", "target": f"{cid}:{target}"})
     await db.commit()
     return {"ok": True}
 
@@ -180,7 +203,7 @@ async def list_channels(user: User = Depends(current_user),
     res = await db.execute(
         text(
             """
-            SELECT id, name, topic, is_private, chat_enabled, hall_enabled, slow_mode_seconds
+            SELECT id, name, topic, is_private, chat_enabled, hall_enabled, slow_mode_seconds, retention_days
             FROM channels
             WHERE is_private = false OR created_by = :uid OR id IN
               (SELECT channel_id FROM channel_members WHERE user_id = :uid AND status = 'active')

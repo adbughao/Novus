@@ -62,6 +62,7 @@ async def live_lab(socket: WebSocket, username: str) -> None:
     client = redis.from_url(settings.valkey_url, decode_responses=True)
     await socket.accept()
     position = PositionIn(x=50, y=75)
+    counted = False
     try:
         while True:
             # Recheck access so revocation takes effect during a live visit.
@@ -81,6 +82,14 @@ async def live_lab(socket: WebSocket, username: str) -> None:
             except ValidationError:
                 await socket.close(code=1008)
                 return
+            if not counted and not position.invisible and str(uid) != owner_id:
+                async with AsyncSessionLocal() as db:
+                    await db.execute(text("""
+                        INSERT INTO lab_visit_daily (owner_id, day, visits) VALUES (:owner, current_date, 1)
+                        ON CONFLICT (owner_id, day) DO UPDATE SET visits = lab_visit_daily.visits + 1
+                    """), {"owner": uuid.UUID(owner_id)})
+                    await db.commit()
+                counted = True
             if position.invisible or (not show and str(uid) != owner_id):
                 await client.delete(key)
             else:

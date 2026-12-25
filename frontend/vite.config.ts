@@ -7,6 +7,7 @@ export default defineConfig({
     registerType: "autoUpdate",
     injectRegister: "auto",
     workbox: {
+      importScripts: ["/push-handler.js"],
       navigateFallback: "/index.html",
       navigateFallbackDenylist: [/^\/api\//],
       globPatterns: ["**/*.{js,css,html,png,webmanifest}"],

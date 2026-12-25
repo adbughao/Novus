@@ -4,7 +4,7 @@
 
 ## Status
 - [x] Docker Compose stack (`db` with pgvector, `redis` with Valkey, `api`, `worker`, `web`, `proxy`)
-- [x] Alembic migrations through `0008_issue_filters`
+- [x] Alembic migrations through `0009_community_controls`
 - [x] Auth (`argon2` + HTTP-only JWT cookie, optional `REQUIRE_SCHOOL_EMAIL`)
 - [x] Source adapters (`hackernews`, `arxiv`, `rss`, `campus_repository`, `discourse`, `stackexchange`, `github`, `openalex`)
 - [x] Core REST APIs (Issues, Releases, Papers, Proposals, AI test, Presence, Reports, Admin bot pause/resume, Labs, Channels)
@@ -60,7 +60,7 @@ every 15 minutes. Until matches are available, Novus uses keyword similarity.
 
 ## AI providers
 
-Sign in and choose OpenAI, Gemini, Claude, or Ollama in Settings. Enter a
+Sign in and choose OpenAI, Groq, OpenRouter, Gemini, Claude, or Ollama in Settings. Enter a
 model ID supported by your provider. Cloud keys stay in the browser session
 and are sent only when you request a connection test, proposal, or match
 verification. Provider usage may incur charges.
@@ -69,6 +69,11 @@ For Ollama, set `OLLAMA_ENABLED=true` in `.env` and configure
 `OLLAMA_URL` if needed. The default is
 `http://host.docker.internal:11434`, suitable for Docker Desktop with
 Ollama running on the host. Rebuild the stack after changing settings.
+
+Administrators can add HTTPS OpenAI-compatible endpoints with
+`OPENAI_COMPATIBLE_PROVIDERS` in `.env`, for example
+`{"school_ai":"https://ai.example.edu/v1"}`. These entries appear in Settings
+after rebuilding. Only configure endpoints you trust with student API keys.
 
 ## Public deployment and school email verification
 
@@ -100,12 +105,58 @@ by the public API.
 
 ## Optional review imports
 
-Set `FEATURE_APPSTORE=true` or `FEATURE_PLAYSTORE=true` in the worker environment
-and enable the corresponding source in `config/sources.yaml`. Supply an authorized
-CSV at the configured path with columns `app_name,topic,url,rating,date,excerpt`.
+Set `FEATURE_APPSTORE=true` or `FEATURE_PLAYSTORE=true` in `.env` and enable the
+corresponding source in `config/sources.yaml`. For direct developer APIs, set
+`mode: api`, `token_env` to the environment variable holding the access token,
+and `apps` to your authorized apps. An example App Store source follows.
+
+```yaml
+- id: app_store_reviews
+  adapter: app_store_reviews
+  kind: issue
+  domain: software
+  enabled: true
+  mode: api
+  token_env: APP_STORE_ACCESS_TOKEN
+  apps:
+    - name: My App
+      id: "123456789"
+      url: https://apps.apple.com/app/id123456789
+```
+
+For Google Play use `adapter: google_play_reviews`, a `package` field such as
+`com.example.app` instead of `id`, and `GOOGLE_PLAY_ACCESS_TOKEN`. Supply a valid
+App Store Connect JWT or Google OAuth access token respectively. Tokens must be
+refreshed externally and the worker recreated after updating `.env`. The importer
+currently reads the first page per app. It only imports ratings 1–3 and groups
+feedback into topics. No reviewer names are stored.
+
+For CSV imports, leave `mode` unset and supply an authorized CSV at `path` with
+columns `app_name,topic,url,rating,date,excerpt`.
 Use a consistent, manually reviewed topic to group complaints. Use ISO dates,
 remove personal identifiers from excerpts, and include no reviewer names or
 profile links. The importer accepts ratings 1–3 and stores at most 200 characters
 per excerpt. Store developer APIs require authorization for the apps you manage.
 See the official [Apple documentation](https://developer.apple.com/documentation/appstoreconnectapi/customer-reviews)
 and [Google documentation](https://developers.google.com/android-publisher/api-ref/rest/v3/reviews/list).
+
+## Community features and notifications
+
+Channel owners can assign moderators and configure message retention from 1 to
+30 days. Lab owners see anonymous daily visitor counts. Students can opt into the
+leaderboard in their account settings. Platform admins can assign verified
+institution administrators, who can manage access to their institution's papers.
+
+For browser push notifications, generate a VAPID key pair, set `VAPID_PUBLIC_KEY`,
+`VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` in `.env`, and recreate the stack.
+Use a contact URI such as `mailto:admin@example.edu` for the subject. Students
+must opt in from Settings. Push requires a supported browser and HTTPS or localhost.
+The current notification type is squad invitations.
+
+## Browser and accessibility checks
+
+CI runs Playwright, axe, and Lighthouse against an isolated stack. On Windows,
+build the images with `docker compose build`, install frontend dependencies with
+`npm ci` inside `frontend`, then run `./scripts/verify-browser.ps1` from the
+repository root. Supply `-ChromePath` if Chrome is installed elsewhere. The script
+creates and removes its own test containers and database.

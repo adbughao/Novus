@@ -98,4 +98,5 @@ class GitHubIssuesAdapter(SourceAdapter):
             published_at=published,
             authors=[issue["user"]["login"]] if issue.get("user", {}).get("login") else [],
             tags=labels,
+            extra={"comments": issue.get("comments", 0)},
         )

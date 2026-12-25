@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -30,6 +31,10 @@ class Settings(BaseSettings):
     enable_local_embeddings: bool = False
     ollama_enabled: bool = False
     ollama_url: str = "http://host.docker.internal:11434"
+    openai_compatible_providers: dict[str, str] = Field(default_factory=dict)
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = ""
 
 
 settings = Settings()

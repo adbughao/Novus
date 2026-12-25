@@ -21,6 +21,9 @@ class LabProject(BaseModel):
 
 class LabLayout(BaseModel):
     projects: list[LabProject] = Field(default_factory=list, max_length=12)
+    links: list[LabProject] = Field(default_factory=list, max_length=8)
+    organizations: list[str] = Field(default_factory=list, max_length=8)
+    decoration: str = Field(default="plain", pattern="^(plain|grid|stars)$")
 
 
 class LabUpdateIn(BaseModel):
@@ -38,6 +41,15 @@ class AnnotationIn(BaseModel):
 
 class InviteIn(BaseModel):
     username: str = Field(min_length=1, max_length=100)
+
+
+@router.get("/me/visits")
+async def visit_counts(user: User = Depends(current_user),
+                       db: AsyncSession = Depends(get_db)) -> list[dict]:
+    rows = await db.execute(text("""
+        SELECT day, visits FROM lab_visit_daily WHERE owner_id = :uid ORDER BY day DESC LIMIT 90
+    """), {"uid": user.id})
+    return [dict(row) for row in rows.mappings()]
 
 
 async def same_squad(db: AsyncSession, owner_id, visitor_id) -> bool:
@@ -148,7 +160,7 @@ async def update_my_lab(
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, bool]:
-    thresholds = {1: 0, 2: 10, 3: 40}
+    thresholds = {1: 0, 2: 10, 3: 40, 4: 75, 5: 150}
     if body.skin_id is not None and (
         body.skin_id not in thresholds or user.rank_points < thresholds[body.skin_id]
     ):

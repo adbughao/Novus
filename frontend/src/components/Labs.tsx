@@ -4,7 +4,7 @@ import { Avatar } from "./Avatar";
 import { LiveLab } from "./LiveLab";
 
 interface Project { title: string; url: string }
-interface Lab { username: string; rank_points: number; access: string; show_visitor_avatars: boolean; annotations_from?: string; skin_id: number | null; layout?: { projects?: Project[] } | null }
+interface Lab { username: string; rank_points: number; access: string; show_visitor_avatars: boolean; annotations_from?: string; skin_id: number | null; layout?: { projects?: Project[]; links?: Project[]; organizations?: string[]; decoration?: string } | null }
 interface Note { id: number; hotspot: string; body: string; username: string | null }
 
 export function Labs() {
@@ -19,6 +19,10 @@ export function Labs() {
   const [skin, setSkin] = useState(1);
   const [rank, setRank] = useState(0);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [links, setLinks] = useState<Project[]>([]);
+  const [organizations, setOrganizations] = useState("");
+  const [decoration, setDecoration] = useState("plain");
+  const [visits, setVisits] = useState<number | null>(null);
   const [status, setStatus] = useState("");
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [invite, setInvite] = useState("");
@@ -43,6 +47,12 @@ export function Labs() {
       setSkin(data.skin_id ?? 1);
       setRank(data.rank_points ?? 0);
       setProjects(data.layout?.projects ?? []);
+      setLinks(data.layout?.links ?? []);
+      setOrganizations((data.layout?.organizations ?? []).join(", "));
+      setDecoration(data.layout?.decoration ?? "plain");
+      apiRequest<{ visits: number }[]>("/labs/me/visits").then((rows) => {
+        if (active) setVisits(rows.reduce((sum, row) => sum + row.visits, 0));
+      }).catch(() => {});
       setSettingsLoaded(true);
       void loadInvites();
     }).catch(() => {});
@@ -61,7 +71,8 @@ export function Labs() {
   async function save() {
     try {
       await apiRequest("/labs/me", { method: "PATCH", body: JSON.stringify({
-        access, annotations_from: annotationsFrom, show_visitor_avatars: visible, skin_id: skin, layout: { projects },
+        access, annotations_from: annotationsFrom, show_visitor_avatars: visible, skin_id: skin,
+        layout: { projects, links, organizations: organizations.split(",").map((v) => v.trim()).filter(Boolean), decoration },
       }) });
       setStatus("Lab settings saved.");
     } catch { setStatus("Could not save. Sign in first."); }
@@ -89,13 +100,21 @@ export function Labs() {
       </form>
       {invites.map((username) => <p key={username}>{username} <button onClick={() => void changeInvite(true, username)}>Revoke</button></p>)}
     </section>}
-    {lab && <article style={{ background: "var(--panel)", border: `1px solid ${lab.skin_id === 2 ? "#FF2E93" : lab.skin_id === 3 ? "#39FF88" : "var(--cyan)"}`, padding: "1rem" }}>
+    {lab && <article style={{ backgroundColor: "var(--panel)",
+      backgroundImage: lab.layout?.decoration === "grid"
+        ? "linear-gradient(#263343 1px, transparent 1px), linear-gradient(90deg, #263343 1px, transparent 1px)"
+        : lab.layout?.decoration === "stars" ? "radial-gradient(#526477 1px, transparent 1px)" : undefined,
+      backgroundSize: "24px 24px",
+      border: `1px solid ${lab.skin_id === 2 ? "#FF2E93" : lab.skin_id === 3 ? "#39FF88" : "var(--cyan)"}`, padding: "1rem" }}>
       <h3><Avatar skin={lab.skin_id} /> {lab.username}'s Lab</h3><p>Contribution points {lab.rank_points}</p>
+      <p>Room decoration: {lab.layout?.decoration ?? "plain"}</p>
       <LiveLab key={lab.username} username={lab.username} />
       <h4>Projects</h4>
       {lab.layout?.projects?.map((p, i) => <p key={i}>
         <a href={/^https?:\/\//i.test(p.url) ? p.url : undefined} target="_blank" rel="noreferrer">{p.title}</a>
       </p>)}
+      {lab.layout?.links?.map((p, i) => <p key={i}><a href={/^https?:\/\//i.test(p.url) ? p.url : undefined}>{p.title}</a></p>)}
+      <p>{lab.layout?.organizations?.join(", ")}</p>
       {notes.map((n) => <p key={n.id}><strong>{n.hotspot}</strong> · {n.username ?? "Student"}<br />{n.body}</p>)}
       <form onSubmit={(e) => { e.preventDefault(); void annotate(); }}>
         <select aria-label="Hotspot" value={hotspot} onChange={(e) => setHotspot(e.target.value)}>
@@ -106,6 +125,7 @@ export function Labs() {
       </form>
     </article>}
     <h3>My Lab settings</h3>
+    {visits !== null && <p>Anonymous visit count in the last 90 days {visits}</p>}
     <form onSubmit={(e) => { e.preventDefault(); void save(); }} style={{ display: "grid", gap: "0.5rem", maxWidth: 420 }}>
       <label>Access <select value={access} onChange={(e) => setAccess(e.target.value)}>
         <option value="everyone">Everyone</option><option value="followers_squad">Squad and invited visitors</option>
@@ -119,7 +139,21 @@ export function Labs() {
       <label>Skin <select value={skin} onChange={(e) => setSkin(Number(e.target.value))}>
         <option value={1}>Cyan</option><option value={2} disabled={rank < 10}>Magenta · 10 points</option>
         <option value={3} disabled={rank < 40}>Green · 40 points</option>
+        <option value={4} disabled={rank < 75}>Amber · 75 points</option>
+        <option value={5} disabled={rank < 150}>Violet · 150 points</option>
       </select></label>
+      <label>Decoration<select value={decoration} onChange={(e) => setDecoration(e.target.value)}>
+        <option value="plain">Plain</option><option value="grid">Grid</option><option value="stars">Stars</option>
+      </select></label>
+      <label>Organizations, comma separated<input value={organizations} onChange={(e) => setOrganizations(e.target.value)} /></label>
+      <fieldset><legend>Portfolio links</legend>
+        {links.map((p, i) => <div key={i}>
+          <input aria-label="Link title" required value={p.title} onChange={(e) => setLinks(links.map((v, j) => i === j ? { ...v, title: e.target.value } : v))} />
+          <input aria-label="Link URL" type="url" required value={p.url} onChange={(e) => setLinks(links.map((v, j) => i === j ? { ...v, url: e.target.value } : v))} />
+          <button type="button" onClick={() => setLinks(links.filter((_, j) => i !== j))}>Remove</button>
+        </div>)}
+        <button type="button" disabled={links.length >= 8} onClick={() => setLinks([...links, { title: "", url: "" }])}>Add link</button>
+      </fieldset>
       <fieldset><legend>Portfolio projects</legend>
         {projects.map((p, i) => <div key={i}>
           <input aria-label="Project title" placeholder="Title" required value={p.title}

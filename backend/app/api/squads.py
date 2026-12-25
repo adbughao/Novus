@@ -72,6 +72,11 @@ async def invite(sid: int, body: InviteIn, user: User = Depends(current_user),
         INSERT INTO squad_invites (squad_id, to_user) VALUES (:sid, :uid)
         ON CONFLICT (squad_id, to_user) DO UPDATE SET status = 'pending'
     """), {"sid": sid, "uid": target})
+    await db.execute(text("""
+        INSERT INTO push_outbox (user_id, title, body, path)
+        SELECT :uid, 'Novus', 'You have a squad invitation.', '/?tab=squads'
+        WHERE EXISTS (SELECT 1 FROM push_subscriptions WHERE user_id = :uid)
+    """), {"uid": target})
     await db.commit()
     return {"ok": True}
 

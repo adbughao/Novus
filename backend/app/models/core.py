@@ -117,6 +117,7 @@ class Release(Base):
 
 class Paper(Base):
     __tablename__ = "papers"
+    source_access_level: Mapped[str | None] = mapped_column(Text)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     institution_id: Mapped[int | None] = mapped_column(Integer)

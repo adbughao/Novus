@@ -19,5 +19,8 @@ pgdata/
 caddy_data/
 .DS_Store
 *.tsbuildinfo
+playwright-report/
+test-results/
+lighthouse-report.json
 .pytest_cache/
 .ruff_cache/
