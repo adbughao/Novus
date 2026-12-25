@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "../api/client";
+import { Blocks } from "./Blocks";
+import { Privacy } from "./Privacy";
 
-interface User { username: string; email: string; role: string }
+interface User { username: string; email: string; role: string; verification_required?: boolean }
 
 export function Account() {
   const [user, setUser] = useState<User | null>(null);
@@ -10,6 +12,8 @@ export function Account() {
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [badges, setBadges] = useState<{ code: string; name: string }[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -17,17 +21,37 @@ export function Account() {
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    if (!user) { setBadges([]); return; }
+    let active = true;
+    apiRequest<{ code: string; name: string }[]>("/auth/badges")
+      .then((rows) => { if (active) setBadges(rows); }).catch(() => {});
+    return () => { active = false; };
+  }, [user]);
+
   async function submit() {
     setError("");
+    setNotice("");
     try {
       const u = await apiRequest<User>(register ? "/auth/register" : "/auth/login", {
         method: "POST", body: JSON.stringify({ email, password, ...(register ? { username } : {}) }),
       });
-      setUser(u);
+      if (u.verification_required) {
+        setNotice("Check your school email for the verification link, then sign in.");
+        setRegister(false);
+      } else setUser(u);
       setPassword("");
     } catch {
       setError("Sign-in failed. Check your details. Registration may require a school email.");
     }
+  }
+
+  async function resend() {
+    setError(""); setNotice("");
+    try {
+      await apiRequest("/auth/resend-verification", { method: "POST", body: JSON.stringify({ email }) });
+      setNotice("If the account needs verification, an email was sent.");
+    } catch { setError("Could not send verification email."); }
   }
 
   async function logout() {
@@ -42,7 +66,12 @@ export function Account() {
 
   return <section>
     <h2 style={{ color: "var(--cyan)" }}>Account</h2>
-    {user ? <><p>Signed in as {user.username}</p><button onClick={() => void logout()}>Sign out</button></> :
+    {user ? <><p>Signed in as {user.username}</p>
+      <h3>Badges</h3>{badges.length ? badges.map((b) => <span key={b.code}>[{b.name}] </span>) : <p>No badges yet.</p>}
+      <Blocks />
+      <Privacy key={user.username} username={user.username}
+        onChange={(name) => setUser({ ...user, username: name })} onDelete={() => setUser(null)} />
+      <button onClick={() => void logout()}>Sign out</button></> :
       <form onSubmit={(e) => { e.preventDefault(); void submit(); }}
         style={{ display: "grid", gap: "0.75rem", maxWidth: "420px" }}>
         {register && <label>Username<input required value={username} onChange={(e) => setUsername(e.target.value)} /></label>}
@@ -53,7 +82,9 @@ export function Account() {
         <button type="button" onClick={() => { setRegister(!register); setError(""); }}>
           {register ? "Have an account? Sign in" : "Create an account"}
         </button>
+        {!register && <button type="button" disabled={!email} onClick={() => void resend()}>Resend verification email</button>}
       </form>}
     {error && <p role="alert">{error}</p>}
+    {notice && <p role="status">{notice}</p>}
   </section>;
 }

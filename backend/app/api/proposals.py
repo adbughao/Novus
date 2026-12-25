@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,7 +11,8 @@ from app.matching.proposals import (
     build_template_proposal,
 )
 from app.models.core import Proposal, User
-from app.llm.providers.openai_compatible import OpenAICompatibleProvider
+from app.llm.factory import make_provider
+from app.moderation.rate_limit import enforce_limit
 
 router = APIRouter(prefix="/proposals", tags=["proposals"])
 
@@ -20,17 +21,22 @@ class GenerateProposalIn(BaseModel):
     issue_title: str
     constraints: ProposalConstraints
     ai_model: str | None = None
+    ai_provider: str = "none"
     result: ProposalResult | None = None
 
 
 @router.post("/generate", response_model=ProposalResult)
 async def generate_proposal(
     body: GenerateProposalIn,
+    request: Request,
     x_ai_key: str | None = Header(default=None, alias="X-AI-Key"),
+    db: AsyncSession = Depends(get_db),
 ) -> ProposalResult:
-    if x_ai_key and body.ai_model:
+    if body.ai_provider != "none" and body.ai_model:
+        user = await current_user(request, db)
+        await enforce_limit("ai", str(user.id), 10, 300)
         try:
-            provider = OpenAICompatibleProvider("https://api.openai.com/v1", body.ai_model, x_ai_key)
+            provider = make_provider(body.ai_provider, body.ai_model, x_ai_key)
             prompt = (
                 "Create a feasible student project proposal. Return only JSON matching this schema: "
                 + str(ProposalResult.model_json_schema())

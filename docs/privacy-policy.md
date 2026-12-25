@@ -20,4 +20,9 @@
 
 ## Your Rights
 - You may access, correct, export, or delete your account data.
+- Account deletion disables sign-in and removes profile identifiers and Lab settings. Public contributions and moderation records may remain under a de-identified account.
 - Extra uses (such as converting channel posts into anonymized Issues) require explicit opt-in consent.
+
+Before deployment, the institution must publish its privacy contact and
+incident response procedure here. The platform operator should review retention
+and deletion practices with the institution.

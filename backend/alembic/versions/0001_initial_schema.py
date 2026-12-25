@@ -2,6 +2,13 @@
 
 from alembic import op
 
+
+def execute_statements(sql: str) -> None:
+    """Execute each static DDL statement separately for asyncpg."""
+    for statement in sql.split(";"):
+        if statement.strip():
+            op.execute(statement)
+
 revision = "0001_initial_schema"
 down_revision = None
 branch_labels = None
@@ -10,7 +17,7 @@ depends_on = None
 
 def upgrade() -> None:
     op.execute("CREATE EXTENSION IF NOT EXISTS vector;")
-    op.execute("""
+    execute_statements("""
     CREATE TABLE IF NOT EXISTS institutions (
       id SERIAL PRIMARY KEY,
       name TEXT NOT NULL,

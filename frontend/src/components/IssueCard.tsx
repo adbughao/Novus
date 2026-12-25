@@ -8,6 +8,11 @@ export interface IssueItem {
   report_count: number;
   source_urls?: string[];
   origin?: string;
+  first_seen?: string | null;
+  last_seen?: string | null;
+  difficulty?: number | null;
+  est_weeks?: number | null;
+  est_budget_php?: number | null;
 }
 
 export function IssueCard({
@@ -38,6 +43,13 @@ export function IssueCard({
         {issue.title}
       </h3>
       {issue.origin === "app_review" && <p>From app reviews</p>}
+      {issue.first_seen && <small>First seen {new Date(issue.first_seen).toLocaleDateString()}
+        {issue.last_seen && ` · Last seen ${new Date(issue.last_seen).toLocaleDateString()}`}</small>}
+      {(issue.difficulty != null || issue.est_weeks != null || issue.est_budget_php != null) && <p>
+        {issue.difficulty != null && `Difficulty ${issue.difficulty}/5 · `}
+        {issue.est_weeks != null && `${issue.est_weeks} weeks · `}
+        {issue.est_budget_php != null && `PHP ${issue.est_budget_php}`}
+      </p>}
       {issue.pain_point && (
         <p style={{ margin: "0.25rem 0 0.75rem", color: "var(--muted)", fontSize: "0.85rem" }}>
           {issue.pain_point}

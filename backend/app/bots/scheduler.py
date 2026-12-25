@@ -35,6 +35,16 @@ async def publish_digest() -> None:
         """), {"uid": uid})
         if count >= bot["daily_cap"]:
             return
+        recent = (await db.scalars(text("""
+            SELECT body FROM posts WHERE author_id = :uid
+              AND created_at > now() - interval '7 days'
+        """), {"uid": uid})).all()
+        last_post = await db.scalar(text("""
+            SELECT max(created_at) FROM posts WHERE author_id = :uid
+              AND created_at > now() - interval '2 hours'
+        """), {"uid": uid})
+        if last_post:
+            return
         rows = (await db.execute(text("""
             SELECT DISTINCT ON (i.id) i.title, s.url
             FROM issues i JOIN issue_sources s ON s.issue_id = i.id
@@ -43,7 +53,9 @@ async def publish_digest() -> None:
         """))).mappings().all()
         sources = []
         for row in rows:
-            if row["url"] not in [s["url"] for s in sources] and not contains_profanity(row["title"]):
+            if (row["url"] not in [s["url"] for s in sources]
+                and not any(row["url"] in body for body in recent)
+                and not contains_profanity(row["title"])):
                 sources.append(dict(row))
             if len(sources) == 3:
                 break

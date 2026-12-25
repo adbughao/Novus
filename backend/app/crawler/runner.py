@@ -8,12 +8,16 @@ import re
 
 import yaml
 
+from app.config import settings
 from app.crawler.adapters.arxiv import ArxivAdapter
+from app.crawler.adapters.campus_repository import CampusRepositoryAdapter
+from app.crawler.adapters.catalog import CrossrefAdapter, ForemAdapter, LemmyAdapter
 from app.crawler.adapters.discourse import DiscourseAdapter
 from app.crawler.adapters.github import GitHubIssuesAdapter
 from app.crawler.adapters.hn import HackerNewsAdapter
 from app.crawler.adapters.openalex import OpenAlexAdapter
 from app.crawler.adapters.rss import RSSAdapter
+from app.crawler.adapters.reviews import ReviewFileAdapter
 from app.crawler.adapters.stackexchange import StackExchangeAdapter
 from app.crawler.base import RawItem, SourceAdapter
 from app.crawler.text import plain_summary
@@ -88,7 +92,9 @@ async def run_adapter_with_retry(
             # Strip PII from stored excerpts
             cleaned: list[RawItem] = []
             for item in raw_items:
-                cleaned.append(item.model_copy(update={"body": strip_pii(item.body)}))
+                cleaned.append(item.model_copy(update={
+                    "title": strip_pii(item.title) or "", "body": strip_pii(item.body),
+                }))
             if state:
                 state.record_success()
             return cleaned
@@ -132,6 +138,13 @@ def load_adapters_from_yaml(config_path: str | Path) -> list[tuple[SourceAdapter
             result.append((ArxivAdapter(src.get("categories")), poll))
         elif adapter_type == "openalex":
             result.append((OpenAlexAdapter(user_agent=ua), poll))
+        elif adapter_type == "crossref":
+            result.append((CrossrefAdapter(src.get("query", "software engineering"),
+                                          src.get("contact")), poll))
+        elif adapter_type == "forem":
+            result.append((ForemAdapter(), poll))
+        elif adapter_type == "lemmy" and src.get("base_url"):
+            result.append((LemmyAdapter(src["base_url"], src.get("community")), poll))
         elif adapter_type == "rss" and src.get("url"):
             result.append((RSSAdapter(src["url"], feed_name=src.get("id", "rss")), poll))
         elif adapter_type == "stackexchange" and src.get("site"):
@@ -144,6 +157,8 @@ def load_adapters_from_yaml(config_path: str | Path) -> list[tuple[SourceAdapter
             result.append(
                 (
                     GitHubIssuesAdapter(
+                        mode=src.get("mode", "issues"),
+                        token=settings.github_token or None,
                         labels=src.get("labels"),
                         repos=src.get("repos"),
                         user_agent=ua,
@@ -152,6 +167,21 @@ def load_adapters_from_yaml(config_path: str | Path) -> list[tuple[SourceAdapter
                     poll,
                 )
             )
+        elif adapter_type == "campus_repository" and settings.feature_campus_tab:
+            campus_path = path.with_name("campus_repository.yaml")
+            if campus_path.exists():
+                campus = yaml.safe_load(campus_path.read_text(encoding="utf-8")) or {}
+                mode = campus.get("mode", "file")
+                if campus.get("enabled") and mode in {"file", "rest", "oai_pmh"}:
+                    result.append((CampusRepositoryAdapter(
+                        campus.get("file", {}).get("path", "/app/seed/campus_sample.csv"),
+                        mode=mode, config=campus,
+                    ), poll))
+        elif adapter_type in {"app_store_reviews", "google_play_reviews"}:
+            store = "app_store" if adapter_type == "app_store_reviews" else "google_play"
+            enabled = settings.feature_appstore if store == "app_store" else settings.feature_playstore
+            if enabled and src.get("path"):
+                result.append((ReviewFileAdapter(src["path"], store), max(poll, 1440)))
         if len(result) > previous_count:
             adapter = result[-1][0]
             adapter.name = src.get("id", adapter.name)
@@ -171,7 +201,7 @@ async def sync_once() -> dict[str, int]:
     return counts
 
 
-async def store_items(items: list[RawItem], domain: str = "software") -> None:
+async def store_items(items: list[RawItem], domain: str = "software", source_id: int | None = None) -> None:
     """Persist fetched items idempotently. Source URLs are retained on issues."""
     from sqlalchemy import select, text
     from sqlalchemy.dialects.postgresql import insert
@@ -183,44 +213,139 @@ async def store_items(items: list[RawItem], domain: str = "software") -> None:
             digest = compute_content_hash(item.title, item.url)
             common = dict(title=item.title, content_hash=digest, tags=item.tags)
             if item.kind == "issue":
+                if item.extra.get("store"):
+                    # Group manually classified complaints by app and topic.
+                    review_hash = hashlib.sha256(
+                        f"{item.extra['store']}|{item.title.casefold()}".encode()
+                    ).hexdigest()
+                    stmt = insert(Issue).values(title=item.title, content_hash=review_hash, origin="app_review",
+                        tags=item.tags, domain=domain, first_seen=item.published_at,
+                        last_seen=item.published_at, report_count=0)
+                    # Origin is set separately because older ORM schemas omit the column.
+                    await db.execute(stmt.on_conflict_do_nothing(index_elements=["content_hash"]))
+                    issue_id = await db.scalar(select(Issue.id).where(Issue.content_hash == review_hash))
+                    await db.execute(text("UPDATE issues SET origin = 'app_review' WHERE id = :id"),
+                                     {"id": issue_id})
+                    inserted = await db.scalar(text("""
+                        INSERT INTO issue_sources (issue_id, source_id, url, external_id,
+                            store, app_name, rating, excerpt)
+                        VALUES (:id, :sid, :url, :external, :store, :app, :rating, :excerpt)
+                        ON CONFLICT (source_id, external_id) DO NOTHING RETURNING id
+                    """), {"id": issue_id, "sid": source_id, "url": item.url,
+                        "external": item.external_id, "store": item.extra["store"],
+                        "app": item.extra["app_name"], "rating": item.extra["rating"],
+                        "excerpt": (strip_pii(item.extra["excerpt"]) or "")[:200]})
+                    if inserted:
+                        await db.execute(text("""
+                            UPDATE issues SET report_count = report_count + 1,
+                              first_seen = LEAST(first_seen, :date), last_seen = GREATEST(last_seen, :date)
+                            WHERE id = :id
+                        """), {"id": issue_id, "date": item.published_at})
+                    continue
                 stmt = insert(Issue).values(**common, body=item.body, domain=domain,
                     first_seen=item.published_at, last_seen=item.published_at)
                 await db.execute(stmt.on_conflict_do_nothing(index_elements=["content_hash"]))
                 issue_id = await db.scalar(select(Issue.id).where(Issue.content_hash == digest))
                 await db.execute(text("""
-                    INSERT INTO issue_sources (issue_id, url, external_id)
-                    SELECT :id, :url, :external_id WHERE NOT EXISTS
+                    INSERT INTO issue_sources (issue_id, source_id, url, external_id)
+                    SELECT :id, :source_id, :url, :external_id WHERE NOT EXISTS
                     (SELECT 1 FROM issue_sources WHERE issue_id = :id AND url = :url)
-                """), {"id": issue_id, "url": item.url, "external_id": item.external_id})
+                    ON CONFLICT (source_id, external_id) DO NOTHING
+                """), {"id": issue_id, "source_id": source_id, "url": item.url,
+                       "external_id": item.external_id})
             elif item.kind == "release":
-                stmt = insert(Release).values(**common, url=item.url, domain=domain,
+                stmt = insert(Release).values(**common, url=item.url, domain=domain, source_id=source_id,
                     changelog_summary=plain_summary(item.body), published_at=item.published_at)
                 await db.execute(stmt.on_conflict_do_nothing(index_elements=["content_hash"]))
             elif item.kind == "paper":
-                stmt = insert(Paper).values(title=item.title, content_hash=digest,
-                    url=item.url, origin="outside", authors=item.authors, keywords=item.tags,
+                origin = item.extra.get("origin", "outside")
+                if origin == "campus":
+                    digest = hashlib.sha256(f"campus:{source_id}:{digest}".encode()).hexdigest()
+                access = item.extra.get("access_level", "public" if origin == "outside" else "restricted")
+                if access not in {"public", "campus_only", "restricted"}:
+                    access = "restricted"
+                stmt = insert(Paper).values(title=item.title, content_hash=digest, source_id=source_id,
+                    url=item.url, origin=origin, authors=item.authors, keywords=item.tags,
+                    institution_id=item.extra.get("institution_id"),
+                    institution_name=item.extra.get("institution_name"),
+                    department=item.extra.get("department"), access_level=access,
                     abstract=item.body,
                     year=item.published_at.year if item.published_at else item.extra.get("year"),
                     open_access=item.extra.get("open_access"))
-                await db.execute(stmt.on_conflict_do_nothing(index_elements=["content_hash"]))
+                if origin == "campus":
+                    stmt = stmt.on_conflict_do_update(index_elements=["content_hash"], set_={
+                        "access_level": access, "institution_id": item.extra.get("institution_id"),
+                    })
+                else:
+                    stmt = stmt.on_conflict_do_nothing(index_elements=["content_hash"])
+                await db.execute(stmt)
         await db.commit()
 
 
 async def sync_adapter(adapter: SourceAdapter, state: SourceState) -> None:
+    from sqlalchemy import text
+    from app.db import AsyncSessionLocal
+
+    async with AsyncSessionLocal() as db:
+        source = (await db.execute(text("""
+            SELECT id, enabled, config FROM sources WHERE name = :name ORDER BY id LIMIT 1
+        """), {"name": adapter.name})).mappings().one_or_none()
+    if not source or not source["enabled"]:
+        return
+    health = (source["config"] or {}).get("health", {})
+    state.failures = int(health.get("failures", 0))
+    until = health.get("disabled_until")
+    state.disabled_until = datetime.fromisoformat(until) if until else None
+    if state.is_disabled():
+        return
+    if state.disabled_until:
+        state.failures = 0
+        state.disabled_until = None
     items = await run_adapter_with_retry(adapter, state=state)
-    await store_items(items, getattr(adapter, "domain", "software"))
+    if state.last_status == "ok":
+        await store_items(items, getattr(adapter, "domain", "software"), source["id"])
+    import json
+    health = {"failures": state.failures,
+              "disabled_until": state.disabled_until.isoformat() if state.disabled_until else None}
+    async with AsyncSessionLocal() as db:
+        await db.execute(text("""
+            UPDATE sources SET last_sync_at = now(), last_status = :status,
+              config = COALESCE(config, '{}'::jsonb) || CAST(:health AS jsonb) WHERE id = :id
+        """), {"status": (f"cooldown until {health['disabled_until']}" if state.disabled_until
+                         else state.last_status), "id": source["id"],
+               "health": json.dumps({"health": health})})
+        await db.commit()
+
+
+async def register_sources(adapters: list[tuple[SourceAdapter, int]]) -> None:
+    from sqlalchemy import text
+    from app.db import AsyncSessionLocal
+
+    async with AsyncSessionLocal() as db:
+        if not await db.scalar(text("SELECT pg_try_advisory_xact_lock(72419004)")):
+            return
+        for adapter, _ in adapters:
+            await db.execute(text("""
+                INSERT INTO sources (kind, adapter, name)
+                SELECT :kind, :adapter, :name
+                WHERE NOT EXISTS (SELECT 1 FROM sources WHERE name = :name)
+            """), {"kind": adapter.kind, "adapter": type(adapter).__name__, "name": adapter.name})
+        await db.commit()
 
 
 async def wait_for_migrations() -> None:
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
     from sqlalchemy import text
     from sqlalchemy.exc import SQLAlchemyError
     from app.db import AsyncSessionLocal
 
+    head = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
     while True:
         try:
             async with AsyncSessionLocal() as db:
                 revision = await db.scalar(text("SELECT version_num FROM alembic_version LIMIT 1"))
-                if revision:
+                if revision == head:
                     return
         except SQLAlchemyError:
             logger.info("Waiting for database migrations")
@@ -231,17 +356,27 @@ async def run_scheduler() -> None:
     """Run enabled sources on their configured poll_minutes with small random jitter."""
     from apscheduler.schedulers.asyncio import AsyncIOScheduler
     from app.bots.scheduler import publish_digest
+    from app.bots.recognition import refresh_recognition
+    from app.bots.retention import purge_expired
+    from app.matching.worker import update_semantic_matches
 
     await wait_for_migrations()
 
     config_path = Path(__file__).resolve().parents[3] / "config" / "sources.yaml"
     adapters = load_adapters_from_yaml(config_path)
+    await register_sources(adapters)
     states: dict[str, SourceState] = {}
-    scheduler = AsyncIOScheduler()
+    scheduler = AsyncIOScheduler(job_defaults={"coalesce": True, "misfire_grace_time": 120})
+    scheduler.add_job(purge_expired, "interval", hours=1, id="retention",
+                      next_run_time=datetime.now(UTC) + timedelta(seconds=45))
+    scheduler.add_job(refresh_recognition, "interval", minutes=15, id="recognition",
+                      next_run_time=datetime.now(UTC) + timedelta(seconds=30), max_instances=1)
+    scheduler.add_job(update_semantic_matches, "interval", minutes=15, id="semantic_matches",
+                      next_run_time=datetime.now(UTC) + timedelta(minutes=1), max_instances=1)
     scheduler.add_job(publish_digest, "interval", hours=1, id="daily_digest",
                       next_run_time=datetime.now(UTC) + timedelta(minutes=2))
 
-    for adapter, poll_minutes in adapters:
+    for index, (adapter, poll_minutes) in enumerate(adapters):
         state = SourceState()
         states[adapter.name] = state
         jitter = random.randint(0, 60)
@@ -251,7 +386,7 @@ async def run_scheduler() -> None:
             minutes=poll_minutes,
             jitter=jitter,
             args=[adapter, state],
-            next_run_time=datetime.now(UTC),
+            next_run_time=datetime.now(UTC) + timedelta(seconds=index * 3),
             id=adapter.name,
         )
 

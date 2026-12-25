@@ -16,8 +16,8 @@ interface Proposal {
 
 interface SavedProposal { id: number; title: string; summary: string | null }
 
-export function ProposalForm({ initialTitle, aiModel, aiKey }: {
-  initialTitle: string; aiModel?: string; aiKey?: string;
+export function ProposalForm({ initialTitle, aiProvider, aiModel, aiKey }: {
+  initialTitle: string; aiProvider: string; aiModel?: string; aiKey?: string;
 }) {
   const [title, setTitle] = useState(initialTitle);
   const [skills, setSkills] = useState("");
@@ -56,10 +56,11 @@ export function ProposalForm({ initialTitle, aiModel, aiKey }: {
         weeks, team_size: team, budget_php: budget, domain, goal },
     });
     try {
+      const useProvider = useAi && aiProvider !== "none" && !!aiModel && (aiProvider === "ollama" || !!aiKey);
       const generated = await apiRequest<Proposal>("/proposals/generate", {
         method: "POST",
-        body: useAi && aiKey && aiModel ? JSON.stringify({ ...JSON.parse(input), ai_model: aiModel }) : input,
-      }, useAi ? aiKey : undefined);
+        body: useProvider ? JSON.stringify({ ...JSON.parse(input), ai_model: aiModel, ai_provider: aiProvider }) : input,
+      }, useProvider && aiProvider !== "ollama" ? aiKey : undefined);
       setResult(generated);
       setGeneratedInput(JSON.stringify({ ...JSON.parse(input), result: generated }));
     } catch {
@@ -95,8 +96,8 @@ export function ProposalForm({ initialTitle, aiModel, aiKey }: {
         <label>Weeks<input type="number" min={1} value={weeks} onChange={(e) => setWeeks(Number(e.target.value))} required /></label>
         <label>Team size<input type="number" min={1} value={team} onChange={(e) => setTeam(Number(e.target.value))} required /></label>
         <label>Budget (PHP)<input type="number" min={0} value={budget} onChange={(e) => setBudget(Number(e.target.value))} required /></label>
-        {aiModel && aiKey && <label><input type="checkbox" checked={useAi}
-          onChange={(e) => setUseAi(e.target.checked)} /> Generate with my OpenAI key (may incur charges)</label>}
+        {aiProvider !== "none" && aiModel && (aiProvider === "ollama" || aiKey) && <label><input type="checkbox" checked={useAi}
+          onChange={(e) => setUseAi(e.target.checked)} /> Generate with selected AI provider (cloud usage may incur charges)</label>}
         <button disabled={busy}>{busy ? "Generating…" : "Generate proposal"}</button>
       </form>
       {error && <p role="alert">{error}</p>}

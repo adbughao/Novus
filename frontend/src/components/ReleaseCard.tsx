@@ -28,6 +28,7 @@ export function ReleaseCard({ release }: { release: ReleaseItem }) {
       )}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.75rem" }}>
         <span style={{ color: "var(--muted)" }}>
+          {release.tags.map((tag) => `[${tag}] `).join("")}
           {release.domain ? `[${release.domain}] ` : ""}
           {release.published_at ? release.published_at.slice(0, 10) : ""}
         </span>

@@ -2,6 +2,13 @@
 
 from alembic import op
 
+
+def execute_statements(sql: str) -> None:
+    """Execute each static DDL statement separately for asyncpg."""
+    for statement in sql.split(";"):
+        if statement.strip():
+            op.execute(statement)
+
 revision = "0002_core_tables"
 down_revision = "0001_initial_schema"
 branch_labels = None
@@ -9,7 +16,7 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.execute("""
+    execute_statements("""
     CREATE TABLE IF NOT EXISTS sources (
       id SERIAL PRIMARY KEY,
       kind TEXT NOT NULL,
@@ -146,7 +153,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("""
+    execute_statements("""
     DROP TABLE IF EXISTS
       proposal_bookmarks,
       issue_reactions,

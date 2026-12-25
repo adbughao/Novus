@@ -8,11 +8,20 @@ export function SubmitIssue({ onCreated }: { onCreated: (issue: IssueItem) => vo
   const [domain, setDomain] = useState("software");
   const [source, setSource] = useState("");
   const [anonymous, setAnonymous] = useState(false);
+  const [field, setField] = useState("");
+  const [course, setCourse] = useState("");
+  const [sdg, setSdg] = useState("");
+  const [difficulty, setDifficulty] = useState("");
+  const [weeks, setWeeks] = useState("");
+  const [budget, setBudget] = useState("");
   const [status, setStatus] = useState("");
   async function submit() {
     try {
       const issue = await apiRequest<IssueItem>("/issues", { method: "POST", body: JSON.stringify({
         title, pain_point: pain, domain, is_anonymous: anonymous, ...(source ? { source_url: source } : {}),
+        field: field.split(",").map((v) => v.trim()).filter(Boolean), course: course || null,
+        sdg: sdg ? [Number(sdg)] : [], difficulty: difficulty ? Number(difficulty) : null,
+        est_weeks: weeks ? Number(weeks) : null, est_budget_php: budget ? Number(budget) : null,
       }) });
       onCreated(issue); setTitle(""); setPain(""); setSource(""); setStatus("Issue submitted.");
     } catch { setStatus("Could not submit. Sign in and check for an existing issue with this title."); }
@@ -25,6 +34,14 @@ export function SubmitIssue({ onCreated }: { onCreated: (issue: IssueItem) => vo
         <option value="software">Software</option><option value="hardware">Hardware</option><option value="both">Both</option>
       </select></label>
       <label>Source link (optional)<input type="url" value={source} onChange={(e) => setSource(e.target.value)} /></label>
+      <details><summary>Project details (optional)</summary>
+        <label>Fields, comma separated<input value={field} onChange={(e) => setField(e.target.value)} /></label>
+        <label>Course<input value={course} maxLength={100} onChange={(e) => setCourse(e.target.value)} /></label>
+        <label>SDG number<input type="number" min={1} max={17} value={sdg} onChange={(e) => setSdg(e.target.value)} /></label>
+        <label>Difficulty (1–5)<input type="number" min={1} max={5} value={difficulty} onChange={(e) => setDifficulty(e.target.value)} /></label>
+        <label>Estimated weeks<input type="number" min={1} max={104} value={weeks} onChange={(e) => setWeeks(e.target.value)} /></label>
+        <label>Estimated budget (PHP)<input type="number" min={0} value={budget} onChange={(e) => setBudget(e.target.value)} /></label>
+      </details>
       <label><input type="checkbox" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} /> Anonymous to students</label>
       <button>Submit</button>
     </form>

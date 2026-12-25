@@ -1,16 +1,28 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { apiRequest } from "./api/client";
 import { Moderation } from "./components/Moderation";
+import { Squads } from "./components/Squads";
 import { Channels } from "./components/Channels";
 import { Labs } from "./components/Labs";
 import { Account } from "./components/Account";
+import { Home } from "./components/Home";
 import { Explore } from "./components/Explore";
 import { ProposalForm } from "./components/ProposalForm";
 import { useReduceMotion } from "./hooks/useReduceMotion";
 
-type Tab = "home" | "issues" | "releases" | "papers" | "proposal" | "moderation" | "channels" | "labs" | "account" | "settings";
+type Tab = "home" | "issues" | "releases" | "papers" | "proposal" | "moderation" | "squads" | "channels" | "labs" | "account" | "settings";
 
 export function App() {
+  const [verification, setVerification] = useState("");
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    const token = params.get("verify");
+    if (!token) return;
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    apiRequest("/auth/verify", { method: "POST", body: JSON.stringify({ token }) })
+      .then(() => setVerification("Email verified. You can now sign in."))
+      .catch(() => setVerification("Verification link is invalid or expired."));
+  }, []);
   const [proposalTitle, setProposalTitle] = useState("");
   const [tab, setTab] = useState<Tab>("home");
   const [reduceMotion, setReduceMotion] = useReduceMotion();
@@ -25,7 +37,7 @@ export function App() {
       const res = await apiRequest<{ ok: boolean }>("/ai/test", {
         method: "POST",
         body: JSON.stringify({ provider: aiProvider, base_url: "https://api.openai.com/v1", model: aiModel }),
-      }, aiKey || undefined);
+      }, aiProvider !== "none" && aiProvider !== "ollama" ? aiKey || undefined : undefined);
       setAiStatus(res.ok ? "Connected" : "Failed");
     } catch {
       setAiStatus("Failed (API offline)");
@@ -56,7 +68,7 @@ export function App() {
         </div>
 
         <nav style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-          {(["home", "issues", "releases", "papers", "proposal", "channels", "labs", "moderation", "account", "settings"] as Tab[]).map((t) => (
+          {(["home", "issues", "releases", "papers", "proposal", "channels", "labs", "squads", "moderation", "account", "settings"] as Tab[]).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -79,28 +91,20 @@ export function App() {
       </header>
 
       <main>
-        {tab === "home" && (
-          <section style={{ background: "var(--panel)", border: "1px solid var(--border)", padding: "1.25rem", borderRadius: "6px" }}>
-            <p style={{ marginTop: 0 }}>
-              <span style={{ color: "var(--green)" }}>[ OPEN ]</span> Welcome to Novus.
-            </p>
-            <p style={{ color: "var(--muted)", marginBottom: 0 }}>
-              Browse real Issues, compare Stable vs Experimental solutions, and generate feasibility-checked Proposals.
-            </p>
-          </section>
-        )}
+        {verification && <p role="status">{verification}</p>}
+        {tab === "home" && <Home onOpen={setTab} />}
 
         {(tab === "issues" || tab === "releases" || tab === "papers") && (
-          <Explore key={tab} feed={tab} onPropose={(title) => {
+          <Explore key={tab} feed={tab} ai={{ provider: aiProvider, model: aiModel, key: aiKey }} onPropose={(title) => {
             setProposalTitle(title);
             setTab("proposal");
           }} />
         )}
 
         {tab === "proposal" && <ProposalForm initialTitle={proposalTitle}
-          aiModel={aiProvider === "openai_compatible" ? aiModel : undefined}
-          aiKey={aiProvider === "openai_compatible" ? aiKey : undefined} />}
+          aiProvider={aiProvider} aiModel={aiModel} aiKey={aiKey} />}
 
+        {tab === "squads" && <Squads />}
         {tab === "moderation" && <Moderation />}
         {tab === "channels" && <Channels />}
         {tab === "labs" && <Labs />}
@@ -119,22 +123,25 @@ export function App() {
                 Reduce motion (disables CRT scanlines)
               </label>
 
-              {aiProvider === "openai_compatible" && <>
-                <label>OpenAI model<input value={aiModel} onChange={(e) => setAiModel(e.target.value)} /></label>
-                <label>API key (this session only)<input type="password" autoComplete="off"
-                  value={aiKey} onChange={(e) => setAiKey(e.target.value)} /></label>
-                <p>AI requests may incur charges on your key.</p>
+              {aiProvider !== "none" && <>
+                <label>Model ID<input value={aiModel} onChange={(e) => setAiModel(e.target.value)} /></label>
+                {aiProvider !== "ollama" && <label>API key (this session only)<input type="password" autoComplete="off"
+                  value={aiKey} onChange={(e) => setAiKey(e.target.value)} /></label>}
+                <p>Cloud AI requests may incur charges on your key. Ollama must be enabled on the server.</p>
               </>}
 
               <label>
                 AI Provider:{" "}
                 <select
                   value={aiProvider}
-                  onChange={(e) => setAiProvider(e.target.value)}
+                  onChange={(e) => { setAiProvider(e.target.value); setAiKey(""); setAiModel(e.target.value === "openai_compatible" ? "gpt-4o-mini" : ""); setAiStatus(null); }}
                   style={{ background: "var(--bg)", color: "var(--text)", border: "1px solid var(--border)", padding: "0.3rem" }}
                 >
                   <option value="none">None (Template mode)</option>
                   <option value="openai_compatible">OpenAI</option>
+                  <option value="gemini">Gemini</option>
+                  <option value="anthropic">Claude</option>
+                  <option value="ollama">Ollama</option>
                 </select>
               </label>
 

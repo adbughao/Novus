@@ -29,12 +29,17 @@ services:
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
 
   worker:
-    build: ./backend
+    build:
+      context: ./backend
+      args:
+        WITH_EMBEDDINGS: ${ENABLE_LOCAL_EMBEDDINGS:-false}
     volumes:
       - ./config:/config:ro
+      - model_cache:/root/.cache/huggingface
     env_file: .env
     environment:
       DATABASE_URL: postgresql+asyncpg://app:${DB_PASSWORD:-change_me}@db:5432/novus
+      ENABLE_LOCAL_EMBEDDINGS: ${ENABLE_LOCAL_EMBEDDINGS:-false}
     depends_on:
       db:
         condition: service_healthy
@@ -62,3 +67,4 @@ services:
 volumes:
   pgdata: {}
   caddy_data: {}
+  model_cache: {}

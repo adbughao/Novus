@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import hashlib
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -23,6 +23,12 @@ class IssueCreateIn(BaseModel):
     tags: list[str] = Field(default_factory=list)
     is_anonymous: bool = False
     source_url: HttpUrl | None = None
+    field: list[str] = Field(default_factory=list, max_length=10)
+    course: str | None = Field(default=None, max_length=100)
+    sdg: list[int] = Field(default_factory=list, max_length=17)
+    difficulty: int | None = Field(default=None, ge=1, le=5)
+    est_weeks: int | None = Field(default=None, ge=1, le=104)
+    est_budget_php: int | None = Field(default=None, ge=0, le=10000000)
 
 
 class IssueOut(BaseModel):
@@ -39,6 +45,12 @@ class IssueOut(BaseModel):
     last_seen: datetime | None
     source_urls: list[str] = Field(default_factory=list)
     origin: str = "web"
+    field: list[str] = Field(default_factory=list)
+    course: str | None = None
+    sdg: list[int] = Field(default_factory=list)
+    difficulty: int | None = None
+    est_weeks: int | None = None
+    est_budget_php: int | None = None
 
 
 def _to_out(issue: Issue, source_urls: list[str] | None = None) -> IssueOut:
@@ -56,6 +68,8 @@ def _to_out(issue: Issue, source_urls: list[str] | None = None) -> IssueOut:
         last_seen=issue.last_seen,
         source_urls=source_urls or [],
         origin=issue.origin or "web",
+        field=issue.field or [], course=issue.course, sdg=issue.sdg or [],
+        difficulty=issue.difficulty, est_weeks=issue.est_weeks, est_budget_php=issue.est_budget_php,
     )
 
 
@@ -67,7 +81,8 @@ async def issue_sources(db: AsyncSession, ids: list[int]) -> dict[int, list[str]
     ), {"ids": ids})
     sources: dict[int, list[str]] = {}
     for issue_id, url in rows:
-        sources.setdefault(issue_id, []).append(url)
+        if url not in sources.setdefault(issue_id, []):
+            sources[issue_id].append(url)
     return sources
 
 
@@ -76,6 +91,12 @@ async def list_issues(
     domain: str | None = None,
     status: str | None = None,
     q: str | None = None,
+    field: str | None = None,
+    course: str | None = None,
+    sdg: int | None = Query(default=None, ge=1, le=17),
+    difficulty: int | None = Query(default=None, ge=1, le=5),
+    max_weeks: int | None = Query(default=None, ge=1, le=104),
+    max_budget: int | None = Query(default=None, ge=0),
     limit: int = Query(default=25, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
 ) -> list[IssueOut]:
@@ -84,6 +105,18 @@ async def list_issues(
         stmt = stmt.where(Issue.domain == domain)
     if status:
         stmt = stmt.where(Issue.status == status)
+    if field:
+        stmt = stmt.where(Issue.field.any(field))
+    if course:
+        stmt = stmt.where(Issue.course.ilike(course))
+    if sdg:
+        stmt = stmt.where(Issue.sdg.any(sdg))
+    if difficulty:
+        stmt = stmt.where(Issue.difficulty <= difficulty)
+    if max_weeks:
+        stmt = stmt.where(Issue.est_weeks <= max_weeks)
+    if max_budget is not None:
+        stmt = stmt.where(Issue.est_budget_php <= max_budget)
     if q:
         pattern = f"%{q.strip()}%"
         stmt = stmt.where(or_(Issue.title.ilike(pattern), Issue.pain_point.ilike(pattern)))
@@ -114,6 +147,10 @@ async def create_issue(
     db: AsyncSession = Depends(get_db),
 ) -> IssueOut:
     await enforce_limit("issue_create", str(user.id), 10, 3600)
+    if body.is_anonymous:
+        if user.created_at > datetime.now(UTC) - timedelta(days=7):
+            raise HTTPException(status_code=403, detail="Anonymous posting requires a seven-day-old account")
+        await enforce_limit("anonymous_issue", str(user.id), 2, 86400)
     combined = f"{body.title} {body.pain_point or ''} {body.body or ''}"
     if contains_profanity(combined):
         raise HTTPException(status_code=400, detail="Content blocked by moderation filter")
@@ -125,6 +162,8 @@ async def create_issue(
     now = datetime.now(UTC)
     issue = Issue(
         origin="student",
+        field=body.field, course=body.course, sdg=[n for n in body.sdg if 1 <= n <= 17],
+        difficulty=body.difficulty, est_weeks=body.est_weeks, est_budget_php=body.est_budget_php,
         title=body.title.strip(),
         pain_point=body.pain_point,
         body=body.body,

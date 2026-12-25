@@ -3,12 +3,14 @@ import { apiRequest } from "../api/client";
 import { IssueCard, type IssueItem } from "./IssueCard";
 import { PaperCard, type PaperItem } from "./PaperCard";
 import { ReleaseCard, type ReleaseItem } from "./ReleaseCard";
-import { Matches } from "./Matches";
+import { Matches, type AISettings } from "./Matches";
+import { SubmitIssue } from "./SubmitIssue";
 
 export type Feed = "issues" | "releases" | "papers";
 
-export function Explore({ feed, onPropose }: {
+export function Explore({ feed, onPropose, ai }: {
   feed: Feed;
+  ai: AISettings;
   onPropose: (title: string) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -18,6 +20,10 @@ export function Explore({ feed, onPropose }: {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [revision, setRevision] = useState(0);
+  const [domain, setDomain] = useState("");
+  const [origin, setOrigin] = useState("outside");
+  const [filters, setFilters] = useState({ field: "", course: "", sdg: "", difficulty: "", max_weeks: "", max_budget: "" });
+  const [applied, setApplied] = useState(filters);
 
   useEffect(() => {
     let active = true;
@@ -25,12 +31,15 @@ export function Explore({ feed, onPropose }: {
     setError("");
     const params = new URLSearchParams();
     if (search) params.set("q", search);
+    if (domain && feed === "issues") params.set("domain", domain);
+    if (feed === "issues") Object.entries(applied).forEach(([key, value]) => { if (value) params.set(key, value); });
+    if (feed === "papers") params.set("origin", origin);
     apiRequest<(IssueItem | ReleaseItem | PaperItem)[]>(`/${feed}?${params}`)
       .then((data) => { if (active) setItems(data); })
       .catch(() => { if (active) setError("Could not load this feed. Check the API and try again."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [feed, search, revision]);
+  }, [feed, search, revision, domain, origin, applied]);
 
   async function meToo(id: number) {
     try {
@@ -56,6 +65,31 @@ export function Explore({ feed, onPropose }: {
   return (
     <section>
       <h2 style={{ color: "var(--cyan)", textTransform: "capitalize" }}>{feed}</h2>
+      {feed === "issues" && <SubmitIssue onCreated={(issue) => setItems((old) => [issue, ...old])} />}
+      {feed === "issues" && <label>Domain <select value={domain} onChange={(e) => setDomain(e.target.value)}>
+        <option value="">All</option><option value="software">Software</option>
+        <option value="hardware">Hardware</option><option value="both">Both</option>
+      </select></label>}
+      {feed === "issues" && <details><summary>Project filters</summary>
+        <form onSubmit={(e) => { e.preventDefault(); setApplied({ ...filters }); }}>
+          {([
+            ["field", "Field", undefined, undefined], ["course", "Course", undefined, undefined],
+            ["sdg", "SDG number", 1, 17], ["difficulty", "Maximum difficulty", 1, 5],
+            ["max_weeks", "Maximum weeks", 1, 104], ["max_budget", "Maximum budget (PHP)", 0, undefined],
+          ] as const).map(([key, label, min, max]) => <label key={key}>{label}
+            <input type={min === undefined ? "text" : "number"} min={min} max={max} value={filters[key]}
+              onChange={(e) => setFilters({ ...filters, [key]: e.target.value })} />
+          </label>)}
+          <button>Apply filters</button>{" "}
+          <button type="button" onClick={() => {
+            const empty = { field: "", course: "", sdg: "", difficulty: "", max_weeks: "", max_budget: "" };
+            setFilters(empty); setApplied(empty);
+          }}>Clear</button>
+        </form>
+      </details>}
+      {feed === "papers" && <label>Origin <select value={origin} onChange={(e) => setOrigin(e.target.value)}>
+        <option value="outside">Outside university</option><option value="campus">Campus</option>
+      </select></label>}
       <form onSubmit={(e) => { e.preventDefault(); setSearch(query.trim()); }}
         style={{ display: "flex", gap: "0.5rem", marginBottom: "1rem" }}>
         <input aria-label={`Search ${feed}`} placeholder={`$ search ${feed}_`}
@@ -70,7 +104,7 @@ export function Explore({ feed, onPropose }: {
         {!loading && items.map((item) => feed === "issues" ? (
           <div key={item.id}>
             <IssueCard issue={item as IssueItem} onMeToo={meToo} />
-            <Matches issueId={item.id} />
+            <Matches issueId={item.id} ai={ai} />
             <button onClick={() => onPropose(item.title || "Issue")}>Generate proposal</button>
             <button onClick={() => void report(item.id)}>Report issue</button>
           </div>

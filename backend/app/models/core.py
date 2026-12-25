@@ -75,6 +75,10 @@ class Source(Base):
 class Issue(Base):
     __tablename__ = "issues"
     origin: Mapped[str] = mapped_column(Text, default="web", server_default="web")
+    course: Mapped[str | None] = mapped_column(Text)
+    difficulty: Mapped[int | None] = mapped_column(SmallInteger)
+    est_weeks: Mapped[int | None] = mapped_column(Integer)
+    est_budget_php: Mapped[int | None] = mapped_column(Integer)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     institution_id: Mapped[int | None] = mapped_column(Integer)

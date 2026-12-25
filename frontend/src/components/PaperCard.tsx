@@ -24,6 +24,7 @@ export function PaperCard({ paper }: { paper: PaperItem }) {
         {paper.title}
       </h3>
       <p style={{ margin: "0 0 0.5rem", color: "var(--muted)", fontSize: "0.75rem" }}>
+        {paper.institution_name ? `${paper.institution_name} · ` : ""}
         {paper.authors.join(", ")}
         {paper.year ? ` · ${paper.year}` : ""}
         {paper.open_access ? " · [OPEN ACCESS]" : ""}

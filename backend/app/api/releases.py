@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
+from app.crawler.text import plain_summary
 from app.models.core import Release
 
 router = APIRouter(prefix="/releases", tags=["releases"])
@@ -40,7 +41,7 @@ async def list_releases(
         ReleaseOut(
             id=r.id,
             title=r.title,
-            changelog_summary=r.changelog_summary,
+            changelog_summary=plain_summary(r.changelog_summary),
             url=r.url,
             published_at=r.published_at,
             tags=r.tags or [],

@@ -4,13 +4,13 @@
 
 ## Status
 - [x] Docker Compose stack (`db` with pgvector, `redis` with Valkey, `api`, `worker`, `web`, `proxy`)
-- [x] Alembic migrations (`0001_initial_schema`, `0002_core_tables`, `0003_social_and_safety`)
+- [x] Alembic migrations through `0008_issue_filters`
 - [x] Auth (`argon2` + HTTP-only JWT cookie, optional `REQUIRE_SCHOOL_EMAIL`)
 - [x] Source adapters (`hackernews`, `arxiv`, `rss`, `campus_repository`, `discourse`, `stackexchange`, `github`, `openalex`)
 - [x] Core REST APIs (Issues, Releases, Papers, Proposals, AI test, Presence, Reports, Admin bot pause/resume, Labs, Channels)
 - [x] BYOK `LLMProvider` adapters (`none`, `openai_compatible`, `ollama`, `gemini`, `anthropic`) with secret masking filter
 - [x] Frontend shell & core cards (dark neon/pixel theme, `reduce_motion`, PWA manifest)
-- [ ] Live Docker end-to-end verification (Docker Desktop / Node / pytest not yet installed in this build environment)
+- [x] Local Docker build and integration smoke tests
 
 ## What it does
 - Aggregates real-world **Issues** (problems), **Releases** (new tech), and **Papers** (research) from pluggable source adapters.
@@ -49,3 +49,63 @@ Open `http://localhost` (API docs at `http://localhost/api/docs`).
 
 ## License
 MIT
+# Local semantic matching
+
+To enable CPU embeddings, set `ENABLE_LOCAL_EMBEDDINGS=true` in your local
+`.env`, then rebuild with `docker compose up --build -d`. The worker image
+installs CPU PyTorch and sentence-transformers. The first embedding job downloads
+the MiniLM model and stores it in the `model_cache` Docker volume. This needs
+internet access, additional disk space and memory. The worker processes batches
+every 15 minutes. Until matches are available, Novus uses keyword similarity.
+
+## AI providers
+
+Sign in and choose OpenAI, Gemini, Claude, or Ollama in Settings. Enter a
+model ID supported by your provider. Cloud keys stay in the browser session
+and are sent only when you request a connection test, proposal, or match
+verification. Provider usage may incur charges.
+
+For Ollama, set `OLLAMA_ENABLED=true` in `.env` and configure
+`OLLAMA_URL` if needed. The default is
+`http://host.docker.internal:11434`, suitable for Docker Desktop with
+Ollama running on the host. Rebuild the stack after changing settings.
+
+## Public deployment and school email verification
+
+Before public deployment, configure a real HTTPS domain, a strong random
+`JWT_SECRET`, a strong database password, and `SECURE_COOKIES=true`.
+Set `PUBLIC_BASE_URL` to the HTTPS origin. To require school email verification,
+set `REQUIRE_SCHOOL_EMAIL=true` and configure `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_FROM`, and any required `SMTP_USERNAME` and `SMTP_PASSWORD`.
+The SMTP server must support STARTTLS. The current school domain rule accepts
+addresses ending in `.edu.ph`. Email delivery requires a working SMTP service.
+
+The integration smoke test creates accounts and content. Run it only against a
+disposable, migrated database and a test Valkey instance. CI provisions both.
+
+## Campus repositories
+
+The bundled CSV contains synthetic demonstration records labeled “Sample repository”.
+Configure `config/campus_repository.yaml` for an authorized CSV, OAI-PMH or REST
+repository. The worker reads this file through the Compose config mount. Set
+`institution_id` to an existing institution ID and use a conservative
+`default_access_level`. REST credentials are read from the named environment
+variable in the worker. Add that variable to the worker environment as needed.
+
+An administrator can create an institution through `POST /api/admin/institutions`
+with its name and exact email domain. Verified accounts are associated with the
+matching institution when they verify their email. Campus-only records require
+a verified account in that institution. Restricted records are never returned
+by the public API.
+
+## Optional review imports
+
+Set `FEATURE_APPSTORE=true` or `FEATURE_PLAYSTORE=true` in the worker environment
+and enable the corresponding source in `config/sources.yaml`. Supply an authorized
+CSV at the configured path with columns `app_name,topic,url,rating,date,excerpt`.
+Use a consistent, manually reviewed topic to group complaints. Use ISO dates,
+remove personal identifiers from excerpts, and include no reviewer names or
+profile links. The importer accepts ratings 1–3 and stores at most 200 characters
+per excerpt. Store developer APIs require authorization for the apps you manage.
+See the official [Apple documentation](https://developer.apple.com/documentation/appstoreconnectapi/customer-reviews)
+and [Google documentation](https://developers.google.com/android-publisher/api-ref/rest/v3/reviews/list).

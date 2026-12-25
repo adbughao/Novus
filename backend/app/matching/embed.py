@@ -15,3 +15,10 @@ def embed_text(text: str) -> list[float]:
     model = _load_model()
     vec = model.encode(text, normalize_embeddings=True)
     return [float(x) for x in vec]
+
+
+def embed_batch(texts: list[str]) -> list[list[float]]:
+    if not texts:
+        return []
+    vectors = _load_model().encode(texts, normalize_embeddings=True, batch_size=16)
+    return [[float(x) for x in vector] for vector in vectors]
