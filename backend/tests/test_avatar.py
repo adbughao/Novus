@@ -4,7 +4,7 @@ from pydantic import ValidationError
 from app.avatar import AvatarConfig, normalize_avatar
 
 
-def test_avatar_defaults_and_custom_cyberpunk_fields() -> None:
+def test_avatar_defaults_and_custom_fields() -> None:
     cfg = AvatarConfig(
         hair_style="mohawk",
         hair_color="magenta",

@@ -1,4 +1,4 @@
-"""Validated cyberpunk pixel avatar configuration."""
+"""Validated Novus pixel character configuration."""
 from typing import Literal
 
 from pydantic import BaseModel

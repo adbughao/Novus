@@ -1,7 +1,8 @@
 # Treat feed URLs and limits below as unverified until tested live.
 # If a source fails or forbids automated reading, set enabled: false and note it in PROGRESS.md.
 defaults:
-  user_agent: "Novus/0.1 (contact: you@example.edu)"
+  # Set CRAWLER_CONTACT in .env to include a real operator contact email in the User-Agent.
+  user_agent: "Novus/0.1"
   timeout_seconds: 20
   retries: 3
 

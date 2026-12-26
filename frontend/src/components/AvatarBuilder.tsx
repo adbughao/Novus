@@ -113,7 +113,7 @@ export function AvatarBuilder({
     <div className="avatar-builder">
       <div className="avatar-stage">
         <div className="avatar-preview-frame">
-          <Avatar avatar={cfg} size={136} label="Your cyberpunk pixel character preview" />
+          <Avatar avatar={cfg} size={136} label="Your Novus character preview" />
         </div>
         <div className="actions">
           <button type="button" onClick={randomize}>Randomize</button>

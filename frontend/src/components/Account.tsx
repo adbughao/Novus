@@ -81,7 +81,7 @@ export function Account({ onAdmin, onProfile }: { onAdmin?: () => void; onProfil
         {user.role === "admin" && <button onClick={onAdmin}>Open admin dashboard</button>}
       </div>
       <details>
-        <summary>Customize cyberpunk pixel character</summary>
+        <summary>Customize Novus character</summary>
         <div style={{ marginTop: "0.75rem" }}>
           <AvatarBuilder initial={user.avatar} onSaved={(av) => setUser({ ...user, avatar: av })} />
         </div>

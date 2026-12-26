@@ -9,7 +9,8 @@ from app.api.auth import current_user, optional_user
 from app.api.blocks import blocked_pair
 from app.db import get_db
 from app.models.core import User
-from app.moderation.filters import contains_profanity
+from app.moderation.filters import contains_link, contains_profanity, is_new_account
+from app.moderation.rate_limit import enforce_limit
 
 router = APIRouter(prefix="/labs", tags=["labs"])
 
@@ -117,7 +118,12 @@ async def my_lab(user: User = Depends(current_user), db: AsyncSession = Depends(
         SELECT access, show_visitor_avatars, annotations_from, skin_id, layout
         FROM labs WHERE user_id = :uid
     """), {"uid": user.id})).mappings().one_or_none()
-    return {**(dict(row) if row else {}), "rank_points": user.rank_points, "avatar": user.avatar or {}}
+    return {
+        **(dict(row) if row else {}),
+        "username": user.username,
+        "rank_points": user.rank_points,
+        "avatar": user.avatar or {},
+    }
 
 
 @router.get("/{username}")
@@ -199,6 +205,10 @@ async def create_annotation(
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, bool]:
+    if user.role != "admin" and is_new_account(user.created_at):
+        await enforce_limit("annotation_new", str(user.id), 5, 3600)
+        if contains_link(body.body):
+            raise HTTPException(status_code=403, detail="New accounts under 24 hours cannot post links yet")
     if contains_profanity(body.body):
         raise HTTPException(status_code=400, detail="Content blocked by moderation filter")
     res = await db.execute(
@@ -250,8 +260,54 @@ async def list_annotations(username: str, visitor: User | None = Depends(optiona
     if not await can_visit(db, owner.id, visitor, access or "everyone"):
         raise HTTPException(status_code=403, detail="Lab is restricted")
     rows = await db.execute(text("""
-        SELECT a.id, a.hotspot, a.body, a.created_at, u.username
+        SELECT a.id, a.hotspot, a.body, a.created_at, a.author_id, u.username
         FROM annotations a LEFT JOIN users u ON u.id = a.author_id
         WHERE a.lab_user_id = :uid AND a.status = 'visible' ORDER BY a.id DESC LIMIT 100
     """), {"uid": owner.id})
-    return [dict(row) for row in rows.mappings()]
+    results = []
+    for row in rows.mappings():
+        can_delete = bool(
+            visitor is not None
+            and (
+                visitor.id == owner.id
+                or visitor.id == row["author_id"]
+                or visitor.role == "admin"
+            )
+        )
+        results.append({
+            "id": row["id"],
+            "hotspot": row["hotspot"],
+            "body": row["body"],
+            "created_at": row["created_at"],
+            "username": row["username"],
+            "can_delete": can_delete,
+        })
+    return results
+
+
+@router.delete("/{username}/annotations/{annotation_id}")
+async def delete_annotation(
+    username: str,
+    annotation_id: int,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, bool]:
+    owner = await db.scalar(select(User).where(User.username == username, User.deleted_at.is_(None)))
+    if not owner:
+        raise HTTPException(status_code=404, detail="Lab not found")
+    annotation = (await db.execute(text("""
+        SELECT id, author_id FROM annotations
+        WHERE id = :aid AND lab_user_id = :lab_uid AND status = 'visible'
+    """), {"aid": annotation_id, "lab_uid": owner.id})).mappings().one_or_none()
+    if not annotation:
+        raise HTTPException(status_code=404, detail="Annotation not found")
+    if user.id != owner.id and user.id != annotation["author_id"] and user.role != "admin":
+        raise HTTPException(status_code=403, detail="Only the Lab owner or author can delete this annotation")
+    await db.execute(text("DELETE FROM annotations WHERE id = :aid"), {"aid": annotation_id})
+    if user.id != annotation["author_id"]:
+        await db.execute(text("""
+            INSERT INTO audit_log (actor_id, action, target)
+            VALUES (:actor, 'annotation_delete', :target)
+        """), {"actor": user.id, "target": f"{owner.id}:{annotation_id}"})
+    await db.commit()
+    return {"ok": True}

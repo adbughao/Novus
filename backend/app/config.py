@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     reddit_client_id: str | None = None
     reddit_secret: str | None = None
     reddit_user_agent: str = "Novus/0.1"
+    crawler_contact: str = ""
 
     feature_reddit: bool = False
     feature_campus_tab: bool = True

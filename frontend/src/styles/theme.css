@@ -496,7 +496,7 @@ small, .eyebrow { color: var(--muted); }
 .stat-card strong { display: block; font-size: 1.4rem; color: var(--cyan); line-height: 1.2; }
 .stat-card span { font-size: 0.76rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
 
-/* Cyberpunk Pixel Character Builder */
+/* Novus Character Builder */
 .avatar-builder {
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr);
@@ -557,6 +557,32 @@ small, .eyebrow { color: var(--muted); }
   border-color: var(--text);
   box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--cyan);
   transform: scale(1.08);
+}
+
+.notice-banner {
+  padding: 0.65rem 0.9rem;
+  border-radius: 10px;
+  background: rgba(247, 196, 94, 0.14);
+  border: 1px solid rgba(247, 196, 94, 0.45);
+  color: var(--warning);
+  font-size: 0.9rem;
+}
+
+.lab-editor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.85fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.lab-preview-panel {
+  position: sticky;
+  top: 4.5rem;
+}
+
+@media (max-width: 900px) {
+  .lab-editor-grid { grid-template-columns: minmax(0, 1fr); }
+  .lab-preview-panel { position: static; }
 }
 
 main article blockquote {

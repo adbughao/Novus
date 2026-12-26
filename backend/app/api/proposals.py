@@ -9,6 +9,8 @@ from app.matching.proposals import (
     ProposalConstraints,
     ProposalResult,
     build_template_proposal,
+    safe_ai_error_reason,
+    strip_json_fences,
 )
 from app.models.core import Issue, Match, Paper, Proposal, Release, User
 from app.llm.factory import make_provider
@@ -104,35 +106,44 @@ async def generate_proposal(
                          for c in candidates if c["url"]), key=lambda x: x[0], reverse=True)
         context = [{"title": c["title"], "url": c["url"], "kind": c["kind"]}
                    for score, c in ranked[:5] if score >= .18]
-    if body.ai_provider != "none" and body.ai_model:
-        user = await current_user(request, db)
-        await enforce_limit("ai", str(user.id), 10, 300)
-        try:
-            provider = make_provider(body.ai_provider, body.ai_model, x_ai_key)
-            prompt = (
-                "Create a feasible student project proposal. Return only JSON matching this schema: "
-                + str(ProposalResult.model_json_schema())
-                + "\nUse only these source links as evidence: " + str(context)
-                + "\nIssue context: " + issue_context[:4000]
-                + "\nIssue and constraints: " + body.model_dump_json(exclude={"result"})
-            )
-            for attempt in range(2):
-                try:
-                    result = ProposalResult.model_validate_json(await provider.complete(prompt))
-                    result.generated_by = "user_ai"
-                    baseline = build_template_proposal(body.issue_title, body.constraints)
-                    result.feasibility_score = baseline.feasibility_score
-                    result.fits_constraints = baseline.fits_constraints
-                    result.related_sources = context
-                    return result
-                except ValueError:
-                    if attempt:
-                        raise
-                    prompt += "\nThe previous response failed validation. Follow the schema exactly."
-        except Exception:
-            # Provider errors and invalid JSON fall back without exposing the key.
-            pass
+    ai_note: str | None = None
+    if body.ai_provider != "none":
+        if not body.ai_model:
+            ai_note = "No AI model ID was configured; showing the template proposal instead."
+        elif body.ai_provider != "ollama" and not x_ai_key:
+            ai_note = "No API key was provided for this session; showing the template proposal instead."
+        else:
+            user = await current_user(request, db)
+            await enforce_limit("ai", str(user.id), 10, 300)
+            try:
+                provider = make_provider(body.ai_provider, body.ai_model, x_ai_key)
+                prompt = (
+                    "Create a feasible student project proposal. Return only JSON matching this schema: "
+                    + str(ProposalResult.model_json_schema())
+                    + "\nUse only these source links as evidence: " + str(context)
+                    + "\nIssue context: " + issue_context[:4000]
+                    + "\nIssue and constraints: " + body.model_dump_json(exclude={"result"})
+                )
+                for attempt in range(2):
+                    try:
+                        raw = strip_json_fences(await provider.complete(prompt))
+                        result = ProposalResult.model_validate_json(raw)
+                        result.generated_by = "user_ai"
+                        result.ai_note = None
+                        baseline = build_template_proposal(body.issue_title, body.constraints)
+                        result.feasibility_score = baseline.feasibility_score
+                        result.fits_constraints = baseline.fits_constraints
+                        result.related_sources = context
+                        return result
+                    except ValueError as exc:
+                        if "truncated" in str(exc).lower() or attempt:
+                            raise
+                        prompt += "\nThe previous response failed validation. Follow the schema exactly."
+            except Exception as exc:
+                # Never expose keys, headers, or raw provider URLs in responses or logs.
+                ai_note = safe_ai_error_reason(exc)
     result = build_template_proposal(body.issue_title, body.constraints)
+    result.ai_note = ai_note
     result.related_sources = context
     if body.problem_description:
         result.summary += f" Problem context: {body.problem_description[:500]}"

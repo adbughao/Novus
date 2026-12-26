@@ -12,7 +12,7 @@ from app.api.blocks import blocked_pair
 from app.avatar import AvatarConfig
 from app.db import get_db
 from app.models.core import User
-from app.moderation.filters import contains_profanity
+from app.moderation.filters import contains_link, contains_profanity, is_new_account
 from app.moderation.rate_limit import enforce_limit
 
 router = APIRouter(prefix="/social", tags=["social"])
@@ -230,7 +230,10 @@ async def posts(user: User | None = Depends(optional_user), db: AsyncSession = D
 
 @router.post("/posts", status_code=201)
 async def publish(body: PostIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    await enforce_limit("social_post", str(user.id), 20, 3600)
+    is_day_one = user.role != "admin" and is_new_account(user.created_at)
+    await enforce_limit("social_post", str(user.id), 3 if is_day_one else 20, 3600)
+    if is_day_one and contains_link(body.body):
+        raise HTTPException(403, "New accounts under 24 hours cannot post links yet")
     if not body.body.strip() and not body.item_id and not body.repost_id:
         raise HTTPException(400, "Write something or attach an item")
     if contains_profanity(body.body):
@@ -253,6 +256,8 @@ async def publish(body: PostIn, user: User = Depends(current_user), db: AsyncSes
 
 @router.patch("/posts/{pid}")
 async def edit(pid: int, body: PostEdit, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    if user.role != "admin" and is_new_account(user.created_at) and contains_link(body.body):
+        raise HTTPException(403, "New accounts under 24 hours cannot post links yet")
     if contains_profanity(body.body):
         raise HTTPException(400, "Content blocked")
     # A private attachment must never become public through an audience change.
@@ -309,7 +314,8 @@ async def feedback(body: FeedbackIn, user: User = Depends(current_user), db: Asy
 
 @router.post("/submissions", status_code=201)
 async def submit(body: SubmissionIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    await enforce_limit("social_submission", str(user.id), 5, 3600)
+    is_day_one = user.role != "admin" and is_new_account(user.created_at)
+    await enforce_limit("social_submission", str(user.id), 2 if is_day_one else 5, 3600)
     if contains_profanity(body.title + " " + body.summary):
         raise HTTPException(400, "Content blocked")
     digest = hashlib.sha256(f"student:{user.id}:{body.title}:{body.url}".encode()).hexdigest()

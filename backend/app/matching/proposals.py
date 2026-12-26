@@ -1,3 +1,6 @@
+import re
+
+import httpx
 from pydantic import BaseModel, Field
 
 
@@ -23,7 +26,39 @@ class ProposalResult(BaseModel):
     fits_constraints: bool
     feasibility_score: float = Field(ge=0, le=1)
     generated_by: str
+    ai_note: str | None = None
     related_sources: list[dict] = Field(default_factory=list)
+
+
+def strip_json_fences(raw: str) -> str:
+    """Strip optional ```json ... ``` markdown fences around model output."""
+    text = raw.strip()
+    match = re.match(r"^```(?:json)?\s*\n?(.*?)\n?\s*```$", text, flags=re.IGNORECASE | re.DOTALL)
+    return match.group(1).strip() if match else text
+
+
+def safe_ai_error_reason(exc: Exception) -> str:
+    """Map provider/validation errors to safe user-facing text with no keys or URLs."""
+    if isinstance(exc, httpx.TimeoutException):
+        return "AI request timed out; showing the template proposal instead."
+    if isinstance(exc, httpx.HTTPStatusError):
+        code = exc.response.status_code
+        if code in (401, 403):
+            return f"AI provider rejected the API key or denied access (HTTP {code}); showing the template proposal instead."
+        if code == 404:
+            return "AI model or endpoint was not found (HTTP 404); check your model ID and try again."
+        if code == 429:
+            return "AI provider rate limit or quota was reached (HTTP 429); showing the template proposal instead."
+        if code >= 500:
+            return f"AI provider returned a server error (HTTP {code}); showing the template proposal instead."
+        return f"AI provider returned HTTP {code}; showing the template proposal instead."
+    if isinstance(exc, httpx.RequestError):
+        return "Could not reach the AI provider; showing the template proposal instead."
+    if isinstance(exc, ValueError):
+        if "truncated" in str(exc).lower():
+            return "AI response was cut off before finishing JSON; showing the template proposal instead."
+        return "AI response did not match the required JSON format after retry; showing the template proposal instead."
+    return "AI generation failed; showing the template proposal instead."
 
 
 def compute_feasibility_score(

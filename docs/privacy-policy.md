@@ -29,6 +29,18 @@
 - Account deletion disables sign-in and removes profile identifiers and Lab settings. Public contributions and moderation records may remain under a de-identified account.
 - Extra uses (such as converting channel posts into anonymized Issues) require explicit opt-in consent.
 
-Before deployment, the institution must publish its privacy contact and
-incident response procedure here. The platform operator should review retention
-and deletion practices with the institution.
+## Privacy Contact & Data Protection
+> Replace the placeholders below before public launch. Ask your school or legal adviser to review this policy.
+
+- **Data Protection Officer / Privacy Contact:** `[TO BE PROVIDED BY OPERATOR — name, role, email, and response hours]`
+- **Repository / Platform Operator:** `[TO BE PROVIDED BY OPERATOR]`
+- **Request Handling:** Users may submit access, correction, export, or deletion requests from **Account → Privacy** or by contacting the privacy contact above. Target response time: within 15 business days.
+
+## Personal Data Breach Response Plan (Draft)
+Aligned with the Philippine Data Privacy Act of 2012 (Republic Act 10173) and National Privacy Commission (NPC) guidance (subject to legal/school review):
+1. **Contain immediately:** Rotate compromised secrets (`JWT_SECRET`, `DB_PASSWORD`, SMTP/API credentials), disable affected endpoints/accounts, and isolate impacted containers.
+2. **Assess scope:** Review Docker logs, `audit_log`, and database access logs to identify what data (if any) was exposed and how many users are affected. Note: BYOK AI keys are never stored on the server.
+3. **Notify:** If a breach meets statutory notification thresholds (sensitive personal information or risk of serious harm), prepare notification to the **National Privacy Commission (NPC)** and affected data subjects within **72 hours** of knowledge, as required by RA 10173 rules.
+4. **Remediate & document:** Patch the root cause, record timeline and remediation steps internally, and update security controls before restoring normal operation.
+
+*(Do not publish publicly until real contact details and escalation owners are filled in above.)*

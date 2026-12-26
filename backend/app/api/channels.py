@@ -7,7 +7,7 @@ from app.api.auth import current_user
 from app.api.issues import IssueCreateIn, IssueOut, create_issue
 from app.db import get_db
 from app.models.core import User
-from app.moderation.filters import contains_profanity
+from app.moderation.filters import contains_link, contains_profanity, is_new_account
 from app.moderation.rate_limit import enforce_limit
 
 router = APIRouter(prefix="/channels", tags=["channels"])
@@ -187,7 +187,12 @@ async def create_post(cid: int, body: ChatMessageIn, user: User = Depends(curren
                       db: AsyncSession = Depends(get_db)) -> dict:
     await require_channel_access(db, cid, user)
     await require_can_post(db, cid, user)
-    await enforce_limit("posts", str(user.id), 20, 60)
+    if user.role != "admin" and is_new_account(user.created_at):
+        await enforce_limit("posts_new", str(user.id), 3, 3600)
+        if contains_link(body.body):
+            raise HTTPException(status_code=403, detail="New accounts under 24 hours cannot post links yet")
+    else:
+        await enforce_limit("posts", str(user.id), 20, 60)
     if contains_profanity(body.body):
         raise HTTPException(status_code=400, detail="Content blocked by moderation filter")
     pid = await db.scalar(text("""
@@ -278,7 +283,12 @@ async def post_message(
 ) -> dict:
     channel = await require_channel_access(db, cid, user)
     await require_can_post(db, cid, user)
-    await enforce_limit("chat", str(user.id), 30, 60)
+    # Chat limits: 1 message per 2 seconds, 20 per minute (10 per minute for day-one accounts).
+    await enforce_limit("chat_burst", str(user.id), 1, 2)
+    is_day_one = user.role != "admin" and is_new_account(user.created_at)
+    await enforce_limit("chat", str(user.id), 10 if is_day_one else 20, 60)
+    if is_day_one and contains_link(body.body):
+        raise HTTPException(status_code=403, detail="New accounts under 24 hours cannot post links in chat yet")
     if not channel["chat_enabled"]:
         raise HTTPException(status_code=403, detail="Chat is disabled")
     slow = channel["slow_mode_seconds"]

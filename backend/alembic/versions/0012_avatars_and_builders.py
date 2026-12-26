@@ -1,4 +1,4 @@
-"""Add customizable cyberpunk pixel avatars on users and issue_builders tracking."""
+"""Add customizable Novus pixel characters on users and issue_builders tracking."""
 from alembic import op
 
 revision = "0012_avatars_and_builders"

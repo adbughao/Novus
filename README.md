@@ -4,13 +4,17 @@
 
 ## Status
 - [x] Docker Compose stack (`db` with pgvector, `redis` with Valkey, `api`, `worker`, `web`, `proxy`)
-- [x] Alembic migrations through `0009_community_controls`
+- [x] Alembic migrations through `0012_avatars_and_builders`
 - [x] Auth (`argon2` + HTTP-only JWT cookie, optional `REQUIRE_SCHOOL_EMAIL`)
 - [x] Source adapters (`hackernews`, `arxiv`, `rss`, `campus_repository`, `discourse`, `stackexchange`, `github`, `openalex`)
 - [x] Core REST APIs (Issues, Releases, Papers, Proposals, AI test, Presence, Reports, Admin bot pause/resume, Labs, Channels)
 - [x] BYOK `LLMProvider` adapters (`none`, `openai_compatible`, `ollama`, `gemini`, `anthropic`) with secret masking filter
-- [x] Frontend shell & core cards (dark neon/pixel theme, `reduce_motion`, PWA manifest)
+- [x] Safety & moderation (day-one account limits & link blocking, chat 1/2s + 20/min, expanded English & Filipino profanity filter, secret masking)
+- [x] Frontend shell & core cards (responsive dark/light UI, customizable Novus character, `reduce_motion`, PWA manifest)
+- [x] Labs live preview & annotation deletion; transparent AI fallback reasons (`Anthropic` 4096 `max_tokens`)
 - [x] Local Docker build and integration smoke tests
+
+![Novus home feed](docs/novus-home.png)
 
 ## What it does
 - Aggregates real-world **Issues** (problems), **Releases** (new tech), and **Papers** (research) from pluggable source adapters.

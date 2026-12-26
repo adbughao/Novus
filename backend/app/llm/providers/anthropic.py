@@ -14,7 +14,7 @@ class AnthropicProvider(LLMProvider):
 
     async def complete(self, prompt: str, json_mode: bool = True) -> str:
         _ = json_mode
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=45.0) as client:
             resp = await client.post(
                 "https://api.anthropic.com/v1/messages",
                 headers={
@@ -24,10 +24,17 @@ class AnthropicProvider(LLMProvider):
                 },
                 json={
                     "model": self.model,
-                    "max_tokens": 1024,
+                    "max_tokens": 4096,
                     "messages": [{"role": "user", "content": prompt}],
                 },
             )
             resp.raise_for_status()
             data = resp.json()
-        return data["content"][0]["text"]
+        if data.get("stop_reason") == "max_tokens":
+            raise ValueError("AI response truncated at max_tokens")
+        parts = [
+            block.get("text", "")
+            for block in data.get("content", [])
+            if isinstance(block, dict) and block.get("type") == "text"
+        ]
+        return "".join(parts)

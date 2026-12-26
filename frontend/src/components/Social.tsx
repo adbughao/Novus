@@ -155,12 +155,12 @@ export function Social({ initialName }: { initialName?: string }) {
       .then(() => { setLastPostId(null); setStatus("Post undone."); if (me) void load(me); })
       .catch(() => setStatus("Could not undo post.")); }}>Undo last post</button>}
     {profile && <>
-      <article className="social-card stack"><div className="post-heading"><Avatar avatar={profile.avatar} size={68} label={`${profile.username}'s cyberpunk pixel character`} />
+      <article className="social-card stack"><div className="post-heading"><Avatar avatar={profile.avatar} size={68} label={`${profile.username}'s Novus character`} />
         <div><h2>@{profile.username}</h2><small>Student profile</small>
           <div><a href={`/?profile=${encodeURIComponent(profile.username)}`}>Profile link ↗</a></div></div></div>
         {profile.is_owner ? <div className="stack">
           <details>
-            <summary>Customize cyberpunk pixel character</summary>
+            <summary>Customize Novus character</summary>
             <div style={{ marginTop: "0.75rem" }}>
               <AvatarBuilder initial={profile.avatar} onSaved={(av) => setProfile({ ...profile, avatar: av })} />
             </div>

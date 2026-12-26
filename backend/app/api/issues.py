@@ -10,7 +10,7 @@ from app.db import get_db
 from app.api.auth import current_user, optional_user
 from app.crawler.text import plain_summary
 from app.models.core import Issue, User
-from app.moderation.filters import contains_profanity
+from app.moderation.filters import contains_link, contains_profanity, is_new_account
 from app.moderation.rate_limit import enforce_limit
 
 router = APIRouter(prefix="/issues", tags=["issues"])
@@ -214,7 +214,11 @@ async def create_issue(
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_db),
 ) -> IssueOut:
-    await enforce_limit("issue_create", str(user.id), 10, 3600)
+    is_day_one = user.role != "admin" and is_new_account(user.created_at)
+    await enforce_limit("issue_create", str(user.id), 3 if is_day_one else 10, 3600)
+    combined = f"{body.title} {body.pain_point or ''} {body.body or ''}"
+    if is_day_one and contains_link(combined):
+        raise HTTPException(status_code=403, detail="New accounts under 24 hours cannot post links yet")
     if body.is_anonymous:
         if user.created_at > datetime.now(UTC) - timedelta(days=7):
             raise HTTPException(status_code=403, detail="Anonymous posting requires a seven-day-old account")

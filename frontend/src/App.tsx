@@ -184,7 +184,7 @@ export function App() {
                   checked={reduceMotion}
                   onChange={(e) => setReduceMotion(e.target.checked)}
                 />
-                Reduce motion (disables CRT scanlines)
+                Reduce motion (minimizes animations and transitions)
               </label>
               <label><input type="checkbox" checked={highContrast}
                 onChange={(e) => setHighContrast(e.target.checked)} /> High contrast</label>

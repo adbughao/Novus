@@ -128,6 +128,8 @@ def load_adapters_from_yaml(config_path: str | Path) -> list[tuple[SourceAdapter
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     defaults = data.get("defaults", {})
     ua = defaults.get("user_agent", "Novus/0.1")
+    if settings.crawler_contact:
+        ua = f"{ua} (contact: {settings.crawler_contact})"
     result: list[tuple[SourceAdapter, int]] = []
 
     for src in data.get("sources", []):
