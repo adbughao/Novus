@@ -148,6 +148,25 @@ async def moderate_member(cid: int, body: ModerateIn, user: User = Depends(curre
     return {"ok": True}
 
 
+@router.get("/{cid}/members")
+async def list_members(cid: int, user: User = Depends(current_user),
+                       db: AsyncSession = Depends(get_db)) -> list[dict]:
+    channel = await require_channel_access(db, cid, user)
+    owner_id = channel["created_by"]
+    rows = await db.execute(text("""
+        SELECT u.username, u.avatar, u.is_bot,
+          CASE WHEN u.id = :owner THEN 'owner' ELSE COALESCE(m.role, 'member') END AS role
+        FROM channel_members m
+        JOIN users u ON u.id = m.user_id
+        WHERE m.channel_id = :cid AND m.status = 'active' AND u.deleted_at IS NULL AND NOT u.banned
+        UNION
+        SELECT u.username, u.avatar, u.is_bot, 'owner' AS role
+        FROM users u WHERE u.id = :owner AND u.deleted_at IS NULL
+        ORDER BY username LIMIT 100
+    """), {"cid": cid, "owner": owner_id})
+    return [dict(r) for r in rows.mappings()]
+
+
 @router.post("/{cid}/members")
 async def invite_member(cid: int, body: InviteIn, user: User = Depends(current_user),
                         db: AsyncSession = Depends(get_db)) -> dict[str, bool]:

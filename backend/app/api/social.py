@@ -13,6 +13,7 @@ from app.avatar import AvatarConfig
 from app.db import get_db
 from app.models.core import User
 from app.moderation.filters import contains_link, contains_profanity, is_new_account
+from app.moderation.html_sanitize import sanitize_post_html, strip_html_tags
 from app.moderation.rate_limit import enforce_limit
 
 router = APIRouter(prefix="/social", tags=["social"])
@@ -26,7 +27,7 @@ class ProfileIn(BaseModel):
 
 
 class PostIn(BaseModel):
-    body: str = Field(default="", max_length=2000)
+    body: str = Field(default="", max_length=6000)
     audience: Audience = "public"
     item_kind: Kind | None = None
     item_id: int | None = None
@@ -34,7 +35,7 @@ class PostIn(BaseModel):
 
 
 class PostEdit(BaseModel):
-    body: str = Field(max_length=2000)
+    body: str = Field(max_length=6000)
     audience: Audience
 
 
@@ -230,13 +231,15 @@ async def posts(user: User | None = Depends(optional_user), db: AsyncSession = D
 
 @router.post("/posts", status_code=201)
 async def publish(body: PostIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    clean_body = sanitize_post_html(body.body)
+    plain_body = strip_html_tags(clean_body)
     is_day_one = user.role != "admin" and is_new_account(user.created_at)
     await enforce_limit("social_post", str(user.id), 3 if is_day_one else 20, 3600)
-    if is_day_one and contains_link(body.body):
+    if is_day_one and contains_link(plain_body):
         raise HTTPException(403, "New accounts under 24 hours cannot post links yet")
-    if not body.body.strip() and not body.item_id and not body.repost_id:
+    if not plain_body and not body.item_id and not body.repost_id:
         raise HTTPException(400, "Write something or attach an item")
-    if contains_profanity(body.body):
+    if contains_profanity(plain_body):
         raise HTTPException(400, "Content blocked by moderation filter")
     if bool(body.item_kind) != bool(body.item_id):
         raise HTTPException(400, "Invalid attachment")
@@ -248,7 +251,7 @@ async def publish(body: PostIn, user: User = Depends(current_user), db: AsyncSes
         raise HTTPException(404, "Public post not found")
     pid = await db.scalar(text("""INSERT INTO social_posts(author_id,body,audience,item_kind,item_id,repost_id)
       VALUES (:uid,:body,:aud,:kind,:id,:repost) RETURNING id"""),
-      {"uid": user.id, "body": body.body.strip(), "aud": body.audience, "kind": body.item_kind,
+      {"uid": user.id, "body": clean_body, "aud": body.audience, "kind": body.item_kind,
        "id": body.item_id, "repost": body.repost_id})
     await db.commit()
     return {"id": pid}
@@ -256,9 +259,11 @@ async def publish(body: PostIn, user: User = Depends(current_user), db: AsyncSes
 
 @router.patch("/posts/{pid}")
 async def edit(pid: int, body: PostEdit, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    if user.role != "admin" and is_new_account(user.created_at) and contains_link(body.body):
+    clean_body = sanitize_post_html(body.body)
+    plain_body = strip_html_tags(clean_body)
+    if user.role != "admin" and is_new_account(user.created_at) and contains_link(plain_body):
         raise HTTPException(403, "New accounts under 24 hours cannot post links yet")
-    if contains_profanity(body.body):
+    if contains_profanity(plain_body):
         raise HTTPException(400, "Content blocked")
     # A private attachment must never become public through an audience change.
     row = (await db.execute(text("SELECT item_kind,item_id FROM social_posts WHERE id=:id AND author_id=:uid AND deleted_at IS NULL"),
@@ -269,7 +274,7 @@ async def edit(pid: int, body: PostEdit, user: User = Depends(current_user), db:
                                                     user.id if body.audience == "private" else None):
         raise HTTPException(400, "Attachment is not public")
     await db.execute(text("UPDATE social_posts SET body=:body,audience=:aud WHERE id=:id AND author_id=:uid"),
-                     {"body": body.body, "aud": body.audience, "id": pid, "uid": user.id})
+                     {"body": clean_body, "aud": body.audience, "id": pid, "uid": user.id})
     await db.commit()
     return {"ok": True}
 

@@ -239,10 +239,14 @@ export function Explore({ feed, onPropose, ai, initialIssueId }: {
 
       <div className="stack">
         {!loading && items.map((item) => feed === "issues" ? (
-          <div key={item.id} className="stack" style={{ gap: "0.4rem" }}>
-            <IssueCard issue={item as IssueItem} onMeToo={meToo} onBuilding={toggleBuilding} />
+          <div key={item.id} className="stack" style={{ gap: "0.35rem" }}>
+            <IssueCard
+              issue={item as IssueItem}
+              onMeToo={meToo}
+              onBuilding={toggleBuilding}
+              actions={<SaveButton kind={feed} id={item.id} />}
+            />
             <div className="actions" style={{ paddingLeft: "0.25rem" }}>
-              <SaveButton kind={feed} id={item.id} />
               <button className="pill-btn" onClick={() => onPropose(item.title || "Issue", item.id)}>
                 Generate proposal
               </button>
@@ -251,19 +255,17 @@ export function Explore({ feed, onPropose, ai, initialIssueId }: {
             <Matches issueId={item.id} ai={ai} />
           </div>
         ) : feed === "releases" ? (
-          <div key={item.id} className="stack" style={{ gap: "0.35rem" }}>
-            <ReleaseCard release={item as ReleaseItem} />
-            <div className="actions" style={{ paddingLeft: "0.25rem" }}>
-              <SaveButton kind={feed} id={item.id} />
-            </div>
-          </div>
+          <ReleaseCard
+            key={item.id}
+            release={item as ReleaseItem}
+            actions={<SaveButton kind={feed} id={item.id} />}
+          />
         ) : (
-          <div key={item.id} className="stack" style={{ gap: "0.35rem" }}>
-            <PaperCard paper={item as PaperItem} />
-            <div className="actions" style={{ paddingLeft: "0.25rem" }}>
-              <SaveButton kind={feed} id={item.id} />
-            </div>
-          </div>
+          <PaperCard
+            key={item.id}
+            paper={item as PaperItem}
+            actions={<SaveButton kind={feed} id={item.id} />}
+          />
         ))}
       </div>
 
